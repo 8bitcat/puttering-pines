@@ -13,9 +13,8 @@ TEAM_ID = "GYTVJ3CTBJ"
 TOPIC = "io.eightbitcat.putteringpines"
 APNS_KEY_ID = "LSUKCX663J"
 
-# kom tillbaka-push: var 20:e minut, högst 40 notiser per varv (gratisnivåns gräns för utgående anrop)
-[triggers]
-crons = ["7,27,47 * * * *"]
+# Ingen cron: kontot har nått gratisnivåns gräns på 5 cron. Kom tillbaka-push och rensning körs i stället av vanliga
+# anrop, högst en gång i timmen (se README.md). scheduled() finns kvar om en cron läggs till igen.
 
 [[durable_objects.bindings]]
 name = "HUB"

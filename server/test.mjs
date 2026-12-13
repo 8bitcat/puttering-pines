@@ -164,7 +164,7 @@ try {
   // ---- kom tillbaka-push (torrkörning av cronens plan, bara testkoderna) ----
   // F (pushkod, klockan 12 hos F nu) hörs inte av. Planen provas vid 17:30 hos F efter 3, 7 och 10 dagar.
   const kl1730 = (dagar) => { const t = new Date(nu + dagar * DAG); t.setUTCHours(0, 30, 0, 0); return t.getTime() + ((17 + TZ_DAG / 60 + 24) % 24) * H + DAG; };
-  const koder = [F.kod, G.kod];
+  const koder = [F.kod, D.kod]; // D har ingen pushkod och ska aldrig vara med
   const plan = async (vid) => (await post('/test/tillbaka', { nyckel, nu: vid, koder })).plan || [];
   check((await plan(nu + H)).length === 0, 'nyss sedd: ingen kom tillbaka-push');
   check((await plan(kl1730(3) + 5 * H)).length === 0, 'efter 3 dagar men 22:30 hos mottagaren: ingen push');
@@ -178,6 +178,17 @@ try {
   await post('/reg', { id: F.id });
   const pN = await plan(kl1730(3));
   check(pN.length === 1 && pN[0].kod === F.kod && pN[0].steg === 1, 'ett besök nollställer räknaren (3-dagarspushen kan gå igen)');
+
+  // ---- schemalagda jobbet utan cron: timspärren ----
+  const varv = (vid, extra = {}) => post('/test/varv', { nyckel, nu: vid, ...extra });
+  const v0 = await varv(nu, { nollstall: true });
+  const samtidiga = await Promise.all(Array.from({ length: 5 }, () => varv(nu)));
+  check(v0.korde === true && samtidiga.every((x) => x.korde === false), 'timspärren: första anropet kör, fem samtidiga efter det kör inte');
+  const s2 = await Promise.all(Array.from({ length: 5 }, () => varv(nu + 61 * 60e3)));
+  check(s2.filter((x) => x.korde).length === 1, 'efter en timme: av fem samtidiga anrop kör exakt ett');
+  check((await varv(nu + 90 * 60e3)).korde === false && (await varv(nu + 122 * 60e3)).korde === true, '30 min senare: nej; 61 min senare: ja');
+  const sen = (await varv(nu + 122 * 60e3)).senast;
+  check(typeof sen === 'number' && Date.now() - sen < 61 * 60e3, `det riktiga jobbet har körts den senaste timmen (${sen ? new Date(sen).toISOString() : sen})`);
 
   // ---- APNs på riktigt (påhittad pushkod) ----
   const a = (await post('/test/skicka', { nyckel, token: tok() })).apple || {};

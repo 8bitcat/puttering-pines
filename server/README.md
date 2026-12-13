@@ -1,6 +1,6 @@
 # Puttering Pines – servern
 
-`https://putteringpines.8bitcat.io` · Cloudflare Worker `putteringpines` + en SQLite-Durable Object (`Hub`) + en cron.
+`https://putteringpines.8bitcat.io` · Cloudflare Worker `putteringpines` + en SQLite-Durable Object (`Hub`), utan cron.
 Gratisnivån, ingen kostnad. Koden: [src/index.js](src/index.js). Klienten: [../js/vanner.js](../js/vanner.js).
 
 Servern gör fyra saker: kompisar via sexsiffrig kod, dagens hål (resultat + spökboll, så att kompisar kan jämföra och
@@ -67,12 +67,22 @@ Pushens data: `{ djup: 'dagens', typ: 'van' | 'slagen' | 'tillbaka' }`, titel «
   - som redan spelat och fick fler slag (`typ:'slagen'`): «{namn} just beat your score on today's hole — race their
     ghost ball!» / «{namn} slog ditt resultat på dagens hål – tävla mot spökbollen!»
   - Högst en per mottagare och dag (mottagarens datum), aldrig 22–08 i mottagarens tid.
-- **Kom tillbaka** (cron var 20:e minut): en gång efter 3 dagar utan besök och en gång efter 7, sedan tyst tills
-  spelaren öppnar spelet igen. Skickas 17–20 i mottagarens tid, högst 40 per varv.
+- **Kom tillbaka** (schemalagda jobbet, se nedan): en gång efter 3 dagar utan besök och en gång efter 7, sedan tyst
+  tills spelaren öppnar spelet igen. Skickas 17–20 i mottagarens tid, högst 40 per varv.
   Efter 3 dagar: «The moss folk have a new hole ready for you.» / «Mossfolket har ett nytt hål redo åt dig.»
   Efter 7: «The pines are quiet without you. Your putter is waiting by the mossy creek.» / «Det är tyst bland tallarna
   utan dig. Puttern väntar vid den mossiga bäcken.»
 - Svarar Apple 410, `BadDeviceToken` eller `Unregistered` tas pushkoden bort.
+
+## Schemalagda jobbet – utan cron
+
+Kontot har nått gratisnivåns gräns på 5 cron, så `wrangler.toml` har ingen `[triggers]`. Jobbet (kom tillbaka-push +
+rensning av gamla installationer och ligor) körs i stället av vanliga anrop: varje anrop frågar Hubben (varje isolat
+högst var 5:e minut), och Hubben svarar «kör» för högst ett anrop i timmen (`meta.cron` = senaste körningen). Hubben
+kör ett anrop i taget, så två samtidiga anrop kan inte båda starta jobbet. Jobbet körs i `ctx.waitUntil` och gör som
+mest 40 push + 4 anrop till Hubben (gratisnivåns gräns är 50 utgående anrop). Tysta timmarna och «en gång» gäller
+som förut. Om ingen använder appen en timme körs inget, och då behövs inte heller någon kom tillbaka-push.
+`scheduled()` finns kvar, så en cron kan läggas till igen utan kodändring.
 
 ## Vad som lagras
 
@@ -82,7 +92,7 @@ kompispush, hur många kom tillbaka-push som gått). Plus kompisparen (två kode
 man kom in, poäng per dag). Inget annat: ingen e-post, inget riktigt namn, ingen IP-adress, ingen plats.
 
 En installation som varit tyst i 180 dagar tas bort helt, ligorna efter ~5 veckor (cronen). `POST /bort { id }` tar
-bort allt direkt.
+bort allt direkt. Senaste körningen av det schemalagda jobbet ligger i tabellen `meta`.
 
 **App Privacy** (deklareras av huvudsessionen): Identifiers → User ID (installations-id och kompiskod) och Device ID
 (pushkoden), Gameplay Content (dagens resultat, rang, streak) och smeknamnet under Other User Content. Syfte App
@@ -112,5 +122,6 @@ två grupper fylls) och städar bort dem med `/bort`; ligagrupperna räknas blan
 inga luckor. Kompispushen och cronens
 plan torrkörs med testnyckeln (`C:\Users\palss\.secrets\pines-test.txt`): `POST /dag` med `{ nyckel, torr:true }`
 svarar med vilka som skulle fått push och texten, och `POST /test/tillbaka { nyckel, nu, koder:[…] }` kör cronens
-plan vid tiden `nu` för de uppräknade koderna. `POST /test/skicka { nyckel, token }` skickar en riktig push; med en
+plan vid tiden `nu` för de uppräknade koderna. `POST /test/varv { nyckel, nu, nollstall? }` provar
+timspärren på en egen testnyckel och svarar `{ korde, senast }` (`senast` = när det riktiga jobbet senast kördes). `POST /test/skicka { nyckel, token }` skickar en riktig push; med en
 påhittad kod ska Apple svara `BadDeviceToken`, vilket visar att nyckeln och JWT:n godtas.

@@ -10,7 +10,10 @@
 //   GET  /liga?id=&vecka=                                                   → {vecka, grupp, slut, rader:[{kod, namn, poang, dagar, jag}], plats}
 //   POST /bort      {id}                                                    → {ok}   (tar bort allt om installationen)
 //   GET  /v/<kod>   landningssida för en delad kompislänk          GET /   → en rad text
-//   POST /test/skicka {nyckel, token} · POST /test/tillbaka {nyckel, nu, koder:[]}   (bara med TEST_NYCKEL)
+//   POST /test/skicka {nyckel, token} · POST /test/tillbaka {nyckel, nu, koder:[]} · POST /test/varv {nyckel, nu, nollstall?}
+//   (bara med TEST_NYCKEL)
+// Schemalagda jobbet (kom tillbaka-push + rensning) går utan cron: gratisnivån har bara 5 cron per konto. Vanliga
+// anrop startar det högst en gång i timmen (Hubben spärrar, så två samtidiga anrop kör det inte båda).
 // Lagras: id, kod, smeknamn, språk, tidszon, pushkod, rang, streak, dagens resultat (med spökbollen), veckans
 // poäng per dag och när appen senast hördes av.
 // Hemligheter: APNS_KEY (Apples .p8), TEST_NYCKEL. Variabler: TEAM_ID, APNS_KEY_ID, TOPIC.
@@ -36,6 +39,8 @@ const MIN = 60e3, H = 3600e3, DAG = 24 * H;
 const MAX_VANNER = 30, INNE = 5 * MIN;
 const TB1 = 3 * DAG, TB2 = 7 * DAG, GLOM = 180 * DAG;
 const PER_VARV = 40; // gratisnivån: högst 50 utgående anrop per körning
+const VARV = 60 * MIN, KOLL = 5 * MIN; // jobbet körs högst en gång i timmen; varje isolat frågar Hubben högst var 5:e minut
+let koll = 0;
 const LIGA = 30, LIGA_KVAR = 35 * DAG; // ligor om 30; ligadata äldre än ~5 veckor rensas
 
 const TITEL = 'Puttering Pines';
@@ -145,7 +150,7 @@ async function kompisPush(env, namn, slag, lista) {
   if (bort.length) await hubOf(env).glomToken(bort);
   return res;
 }
-// kom tillbaka-push (cron): en gång efter 3 dagar utan besök, en gång efter 7, sedan tyst
+// kom tillbaka-push (schemalagda jobbet): en gång efter 3 dagar utan besök, en gång efter 7, sedan tyst
 async function tillbaka(env, nu) {
   const hub = hubOf(env);
   await hub.rensa(nu);
@@ -177,6 +182,8 @@ export default {
     const svar = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...C } });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: C });
     const hub = hubOf(env), nu = Date.now();
+    // schemalagda jobbet utan cron: Hubben svarar true för högst ett anrop i timmen
+    if (nu - koll > KOLL) { koll = nu; ctx.waitUntil(hub.varv(nu, 'cron').then((k) => k && tillbaka(env, nu)).catch(() => {})); }
 
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (sok === '/') return new Response('Puttering Pines – the course is open.\n', { headers: { 'content-type': 'text/plain; charset=utf-8', ...C } });
@@ -218,6 +225,11 @@ export default {
         const vid = +d.nu || nu, lista = koder.length ? await hub.plan(vid, koder) : [];
         await hub.tbKlart(lista.map((p) => ({ kod: p.kod, steg: p.steg })), vid);
         return svar({ ok: true, plan: lista.map((p) => ({ kod: p.kod, steg: p.steg, text: text('tillbaka', p.sprak, p.steg) })) });
+      }
+      // spärren för schemalagda jobbet, provad på en egen nyckel; svarar också när det riktiga jobbet senast kördes
+      if (sok === '/test/varv') {
+        if (d.nollstall) await hub.varvNoll('test');
+        return svar({ ok: true, korde: await hub.varv(+d.nu || nu, 'test'), senast: await hub.varvSenast('cron') });
       }
       return svar({ ok: false, fel: 'okänd adress' }, 404);
     }
@@ -291,7 +303,8 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS liga (vecka TEXT NOT NULL, id TEXT NOT NULL, nr INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (vecka, id));
       CREATE INDEX IF NOT EXISTS liga_nr ON liga (vecka, nr);
       CREATE TABLE IF NOT EXISTS ligadag (id TEXT NOT NULL, dag TEXT NOT NULL, vecka TEXT NOT NULL, poang INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, dag));
-      CREATE INDEX IF NOT EXISTS ligadag_vecka ON ligadag (vecka, id);`);
+      CREATE INDEX IF NOT EXISTS ligadag_vecka ON ligadag (vecka, id);
+      CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL);`);
     // äldre tabell (från Quillmoor-kopian): lägg till kolumnerna som saknas
     const finns = new Set(this.rader('PRAGMA table_info(spelare)').map((c) => c.name));
     for (const [k, typ] of [['slag', 'INTEGER'], ['par', 'INTEGER'], ['poang', 'INTEGER'], ['spok', 'TEXT']]) if (!finns.has(k)) this.sql.exec(`ALTER TABLE spelare ADD COLUMN ${k} ${typ}`);
@@ -432,5 +445,15 @@ export class Hub extends DurableObject {
       .filter((r) => { const h = lokal(nu, r.tz).h; return h >= 17 && h < 20; })
       .slice(0, PER_VARV);
   }
+  // spärr för schemalagda jobbet: true för det första anropet per timme. Objektet kör ett anrop i taget och metoden
+  // är synkron, så två samtidiga anrop kan inte båda få true.
+  varv(nu, k) {
+    const r = this.rad('SELECT v FROM meta WHERE k = ?', k);
+    if (r && nu - r.v < VARV) return false;
+    this.sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, nu);
+    return true;
+  }
+  varvSenast(k) { return this.rad('SELECT v FROM meta WHERE k = ?', k)?.v ?? null; }
+  varvNoll(k) { this.sql.exec('DELETE FROM meta WHERE k = ?', k); }
   tbKlart(lista, nu) { for (const p of lista) this.sql.exec('UPDATE spelare SET tb = ?, tb_t = ? WHERE kod = ?', p.steg, nu, p.kod); }
 }
