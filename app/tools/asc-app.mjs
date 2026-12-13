@@ -1,4 +1,4 @@
-// Quillmoor Cases i App Store Connect via App Store Connect API – kopierad från
+// Puttering Pines i App Store Connect via App Store Connect API – kopierad från
 // mobilfabriken/app/tools/asc-app.mjs 2026-12-13 och anpassad: en app, stående skärmbilder iPhone 6,9" + 6,5" + iPad 13",
 // kategori Games → Puzzle, Casual. Texterna läses ur app/appstore-en.md (en-US, huvudspråk) och app/appstore.md (sv).
 //   node app/tools/asc-app.mjs koll        finns appen? versioner, språk, bygge, pris, granskning, åldersgräns
@@ -11,7 +11,7 @@
 //   node app/tools/asc-app.mjs inskick     bara läsning: inskicken till App Review
 //   node app/tools/asc-app.mjs skicka      Add for Review – körs BARA när Carl sagt till
 //   --bundle <id>   annan app – bara för koll
-// App Privacy är redan satt (stats-server/tools/privacy-statistik.rb io.eightbitcat.quillmoor lagg-till).
+// App Privacy är redan satt (stats-server/tools/privacy-statistik.rb io.eightbitcat.putteringpines lagg-till).
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -23,7 +23,7 @@ const KEYFILE = 'C:/Users/palss/Downloads/AuthKey_94H7H2CY53.p8';
 const PIXELCITY = '6818844405';
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
-const BUNDLE = opt('bundle', 'io.eightbitcat.quillmoor');
+const BUNDLE = opt('bundle', 'io.eightbitcat.putteringpines');
 const cmd = args.find((a) => !a.startsWith('--') && a !== opt('bundle', '') && a !== opt('sprak', '') && a !== opt('version', '')) || 'koll';
 
 const key = fs.readFileSync(KEYFILE, 'utf8');
@@ -59,7 +59,7 @@ const SPRAK = { 'en-US': lasTexter('appstore-en.md'), sv: lasTexter('appstore.md
 for (const T of Object.values(SPRAK)) { T.support ||= SPRAK['en-US'].support; T.marknad ||= SPRAK['en-US'].marknad; }
 // spelets språk per App Store-språk: skärmbilderna i app/store/skarmbilder/<en|sv>/
 const SPELSPRAK = { sv: 'sv', 'en-US': 'en' };
-const TEXT = { integritet: 'https://8bitcat.github.io/quillmoor-cases/privacy.html', copyright: SPRAK['en-US'].copyright || '2026 8bitcat', noter: SPRAK['en-US'].noter };
+const TEXT = { integritet: 'https://8bitcat.github.io/puttering-pines/privacy.html', copyright: SPRAK['en-US'].copyright || '2026 8bitcat', noter: SPRAK['en-US'].noter };
 const granser = [['namn', 30], ['undertitel', 30], ['promo', 170], ['beskrivning', 4000], ['nyckelord', 100], ['noter', 4000], ['nytt', 4000]];
 for (const [loc, T] of Object.entries(SPRAK)) for (const [k, max] of granser) if (T[k] && T[k].length > max) throw new Error(`${loc} ${k} är ${T[k].length} tecken (högst ${max})`);
 // exakt språk – pt-BR och pt-PT är olika lokaliseringar (förr matchades på språket före bindestrecket)
@@ -139,7 +139,7 @@ async function info() {
   // En ny app har null i alla fält, så typen avgörs av listorna (samma svar som Pixelcity har, 2026-11-25).
   // Ja/nej-frågorna → false, gradfrågorna → NONE. Okända fält med värde följer typen på värdet.
   const JANEJ = ['messagingAndChat', 'gambling', 'parentalControls', 'advertising', 'healthOrWellnessTopics', 'unrestrictedWebAccess', 'lootBox', 'socialMedia', 'ageAssurance', 'userGeneratedContent', 'socialMediaAgeRestricted', 'sharedLocation', 'datingAndRelationships'];
-  // Quillmoor Cases: kafé utan våld, alkohol, chatt eller konto (köp i appen anges separat) → 4+.
+  // Puttering Pines: kafé utan våld, alkohol, chatt eller konto (köp i appen anges separat) → 4+.
   const GRAD = ['sexualContentGraphicAndNudity', 'horrorOrFearThemes', 'violenceRealisticProlongedGraphicOrSadistic', 'matureOrSuggestiveThemes', 'violenceCartoonOrFantasy', 'medicalOrTreatmentInformation', 'alcoholTobaccoOrDrugUseOrReferences', 'gamblingSimulated', 'violenceRealistic', 'profanityOrCrudeHumor', 'contests', 'gunsOrOtherWeapons', 'sexualContentOrNudity'];
   for (const k of JANEJ) ny[k] = false;
   for (const k of GRAD) ny[k] = 'NONE';

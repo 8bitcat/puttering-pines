@@ -1,4 +1,4 @@
-// Quillmoor Cases köp i App Store Connect via App Store Connect API (nyckeln "Codemagic", App Manager) – kopierad från
+// Puttering Pines köp i App Store Connect via App Store Connect API (nyckeln "Codemagic", App Manager) – kopierad från
 // santa-surfer/app/tools/asc-iap.mjs. Priser i USD med USA som basland (Apple räknar om övriga länder), närmaste nivå
 // till kronpriserna i docs/SPELIDE.md §6. Alla länder utom Kina. Spelets sida: js/kop.js (PRODUCTS) + js/shop.js.
 // Nyckelfilen läses bara här för att signera anropen – den skrivs aldrig ut. Verktyget skickar aldrig in något
@@ -14,7 +14,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const HAR = path.dirname(fileURLToPath(import.meta.url)), STORE = path.join(HAR, '..', 'store');
-const ISS = '08e19ca3-bbeb-4a09-8096-06f1e3eb6e4b', KID = '94H7H2CY53', APP = '6846835917';   // Quillmoor Cases
+const ISS = '08e19ca3-bbeb-4a09-8096-06f1e3eb6e4b', KID = '94H7H2CY53', APP = '6846880556';   // Puttering Pines
 const KEYFILE = 'C:/Users/palss/Downloads/AuthKey_94H7H2CY53.p8';
 const BILD = path.join(STORE, 'iap', 'granskning.jpg');   // butiken i spelet, iPhone 2208×1242 (tools/iap-bild.mjs)
 const REVIEW = 'Open the shop with the market-stall button in the bottom row of the start screen (the first case, about 3 minutes, must be finished once to reach the start screen). Detective License: unlocks every case file (The Harbor now, later districts when they are released), the archive of earlier daily cases (start screen, office button, Archive) and adds 3 magnifying glasses every week. Case File: The Harbor: 10 hand-made cases, opened from CASE FILES on the start screen, then The Harbor on the map. Pouch of Magnifying Glasses: 8 hints; a hint is used with the magnifying-glass button at the top right inside a case. Restore purchases is in the shop and in the settings.';
@@ -41,7 +41,7 @@ async function alla(p) { const out = []; let next = p; while (next) { const j = 
 const tyst404 = (pr) => pr.catch((e) => { if (e.status === 404) return null; throw e; });
 
 // ---------- köpen (1.0, val B 2026-12-13; innehållet som i js/kop.js PRODUCTS). Namn ≤ 30, beskrivning ≤ 45 tecken. ----------
-const PFX = 'io.eightbitcat.quillmoor.';
+const PFX = 'io.eightbitcat.putteringpines.';
 const PRODUKTER = [
   { sku: PFX + 'license', typ: 'NON_CONSUMABLE', usd: 6.99, loc: {
     'en-US': ['Detective License', 'All case files, archive, weekly hints'], sv: ['Detektivlicensen', 'Alla fallmappar, arkivet, luppar varje vecka'] } },

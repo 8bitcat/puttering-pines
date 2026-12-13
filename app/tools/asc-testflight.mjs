@@ -1,10 +1,10 @@
 // TestFlight utan klick: en intern testgrupp "Intern" med tillgång till alla byggen, och kontoinnehavaren (Carl)
 // som testare. Interna testare får nya byggen direkt, utan Apples betagranskning.
-//   node app/tools/asc-testflight.mjs [--bundle io.eightbitcat.quillmoor]
+//   node app/tools/asc-testflight.mjs [--bundle io.eightbitcat.putteringpines]
 import fs from 'fs';
 import crypto from 'crypto';
 const args = process.argv.slice(2);
-const BUNDLE = args.includes('--bundle') ? args[args.indexOf('--bundle') + 1] : 'io.eightbitcat.quillmoor';
+const BUNDLE = args.includes('--bundle') ? args[args.indexOf('--bundle') + 1] : 'io.eightbitcat.putteringpines';
 const ISS = '08e19ca3-bbeb-4a09-8096-06f1e3eb6e4b', KID = '94H7H2CY53';
 const p8 = fs.readFileSync('C:/Users/palss/Downloads/AuthKey_94H7H2CY53.p8', 'utf8');
 const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');

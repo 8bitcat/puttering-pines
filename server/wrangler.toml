@@ -1,0 +1,26 @@
+# Puttering Pines – servern: kompisar via sexsiffrig kod, dagens resultat, kompispush och kom tillbaka-push.
+# Gratisnivån: Worker + en SQLite-Durable Object + en cron.
+# Driftsätt: bash tools/server-deploy.sh  (första gången med --secrets). Kontraktet står i README.md.
+# Hemligheter: APNS_KEY = Apples .p8 (teamnyckeln LSUKCX663J), TEST_NYCKEL = nyckeln för /test/*.
+name = "putteringpines"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+workers_dev = true
+routes = [{ pattern = "putteringpines.8bitcat.io", custom_domain = true }]
+
+[vars]
+TEAM_ID = "GYTVJ3CTBJ"
+TOPIC = "io.eightbitcat.putteringpines"
+APNS_KEY_ID = "LSUKCX663J"
+
+# kom tillbaka-push: var 20:e minut, högst 40 notiser per varv (gratisnivåns gräns för utgående anrop)
+[triggers]
+crons = ["7,27,47 * * * *"]
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]

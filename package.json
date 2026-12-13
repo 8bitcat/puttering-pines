@@ -1,0 +1,14 @@
+{
+  "name": "puttering-pines",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Puttering Pines (io.eightbitcat.putteringpines)",
+  "scripts": {
+    "serve": "node tools/serve.mjs",
+    "test": "node tools/prov.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}
