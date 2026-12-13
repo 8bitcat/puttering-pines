@@ -1,0 +1,273 @@
+// Spelskärmen: ett hål. Dra bakåt från bollen för att sikta och välja kraft, släpp för att slå. Fysiken i golf.js körs
+// i fasta steg; spökbollen (en väns eller ditt eget bästa) slår sitt slag samtidigt som du slår ditt.
+import { V, PAL, rect, panel, icon, draw, SPR, drawBall, glow, TRAILS } from './gfx.js';
+import { text, textW, para, LINE } from './font.js';
+import { pointer, onHit, iconButton, button, hit } from './ui.js';
+import { G, say1 } from './app.js';
+import { L } from './i18n.js';
+import { S, persist } from './state.js';
+import { play, music } from './sound.js';
+import { compile, newBall, shoot, step, DT, TILE, packShot, unpackShot, MAX_STROKES, cloneBall } from './golf.js';
+import { bake, drawLive, spectators, drawSpectators } from './course.js';
+import { clubFx, CLUBS } from './data.js';
+
+let P = null;   // pågående hål
+export const currentHole = () => P?.hole || null;
+export const playing = () => !!P;
+
+// opts: { daily, ghost: { name, shots: [[a,p]...] }, onDone(result) }
+export function startHole(hole, opts = {}) {
+  const C = compile(hole), baked = typeof document !== 'undefined' ? bake(C) : null;
+  P = {
+    hole, C, baked, ball: newBall(C), opts, shots: [], acc: 0, trail: [], aim: null, done: false, cheer: 0, ev: [],
+    spect: spectators(C), squish: new Map(), flagUp: 0, sparks: [], camY: null, intro: 1.6, tip: hole.new && !S.seen['new_' + hole.id] ? hole.new : null,
+    club: opts.daily ? 'putter' : S.club, ghost: null, shotIx: 0, t0: G.t, picked: false,
+  };
+  if (opts.ghost?.shots?.length) P.ghost = { name: opts.ghost.name, shots: opts.ghost.shots, ball: newBall(C), trail: [], sunkAt: 0 };
+  G.go('play');
+  music('bana');
+  G.st8(opts.daily ? 'dagens_start' : 'hal_start');
+}
+export function leaveHole() { P = null; music('meny'); G.go('home'); }
+export function restartHole() { if (!P) return; const { hole, opts } = P; startHole(hole, opts); }
+
+const fx = () => clubFx(P.club);
+function events(ev, ghost = false) {
+  for (const e of ev) {
+    if (ghost) continue;
+    const v = Math.min(1, (e.v || 60) / 220);
+    if (e.t === 'wood' || e.t === 'tree') play('studs_tra', 0.35 + v * 0.65, 0.9 + Math.random() * 0.2);
+    else if (e.t === 'stone' || e.t === 'spin') play('studs_sten', 0.35 + v * 0.65, 0.9 + Math.random() * 0.2);
+    else if (e.t === 'mush') { play('studsplatta', 0.8); const ci = P.C.circles.find((c) => Math.abs(c.x - e.x) < 1 && Math.abs(c.y - e.y) < 1); if (ci) P.squish.set(ci, G.t + 0.15); }
+    else if (e.t === 'water') { play('vatten'); say1(L(['Splash! +1 stroke, back to where you putted.', 'Plask! +1 slag, tillbaka dit du slog.']), 'bad'); splash(e.x, e.y); }
+    else if (e.t === 'sand') play('sand', 0.7);
+    else if (e.t === 'bridge') play('bro', 0.6);
+    else if (e.t === 'tunnel') play('stam', 0.8);
+    else if (e.t === 'cup') sunk();
+  }
+}
+function splash(x, y) { for (let i = 0; i < 10; i++) P.sparks.push({ x, y, vx: (Math.random() - 0.5) * 50, vy: -Math.random() * 50, t: G.t, col: i % 2 ? PAL.wa0 : PAL.wa1, life: 0.6 }); }
+function confetti(x, y) {
+  const cols = [PAL.au1, PAL.gr3, PAL.wd0, PAL.cr0, PAL.rd1];
+  for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, s = 30 + Math.random() * 70; P.sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, t: G.t, col: cols[i % cols.length], life: 1.3 }); }
+}
+function sunk() {
+  play('plopp');
+  P.done = true; P.cheer = G.t; P.flagUp = G.t;
+  confetti(P.C.cup.x, P.C.cup.y);
+  const st = P.ball.strokes, par = P.hole.par;
+  setTimeout(() => { play(st === 1 ? 'hio' : st < par ? 'birdie' : st === par ? 'poang' : 'bogey'); if (st <= par) play('jubel', 0.7); else play('mossa_oj', 0.6); }, 250);
+  setTimeout(() => finish(), 1100);
+}
+function finish() {
+  if (!P || P.finished) return;
+  P.finished = true;
+  const r = { strokes: Math.min(P.ball.strokes, MAX_STROKES), par: P.hole.par, shots: P.shots.map((s) => s.join(',')).join(';'), picked: P.picked, hole: P.hole, daily: P.opts.daily, ghost: P.ghost ? { name: P.ghost.name, strokes: P.ghost.ball.sunk ? P.ghost.ball.strokes : null } : null };
+  P.opts.onDone?.(r);
+}
+
+function doShot(angle, power) {
+  const b = P.ball;
+  if (!shoot(P.C, b, angle, power, fx())) return;
+  P.shots.push(packShot(angle, power));
+  P.trail = [];
+  play(power > 0.75 ? 'slag_hard' : 'slag', 0.5 + power * 0.5);
+  if (P.tip) { S.seen['new_' + P.hole.id] = 1; persist(); P.tip = null; }
+  if (G.guide === 1 || G.guide === 2) G.guideNext?.(3);
+  // spöket slår sitt slag med samma nummer
+  const g = P.ghost;
+  if (g && !g.ball.sunk && !g.ball.moving && P.shotIx < g.shots.length) { const [a, p] = unpackShot(g.shots[P.shotIx]); shoot(P.C, g.ball, a, p, {}); g.trail = []; }
+  P.shotIx++;
+}
+
+// ---------- bildrutan ----------
+export function drawPlay(c, dt) {
+  if (!P) return;
+  const C = P.C, b = P.ball;
+  // fysiken i fasta steg
+  P.acc = Math.min(P.acc + dt, 0.25);
+  let n = 0;
+  while (P.acc >= DT) {
+    P.acc -= DT; n++;
+    if (b.moving) { const ev = []; step(C, b, fx(), ev); events(ev); if (!b.moving && !b.sunk && !P.done) stopped(); }
+    if (P.ghost?.ball.moving) { const ev = []; step(C, P.ghost.ball, {}, ev); if (P.ghost.ball.sunk && !P.ghost.sunkAt) { P.ghost.sunkAt = G.t; play('poang', 0.4); } }
+  }
+  if (b.moving && !b.inTunnel && Math.floor(G.t * 30) !== P.lastTr) { P.lastTr = Math.floor(G.t * 30); P.trail.push([b.x, b.y, G.t]); if (P.trail.length > 90) P.trail.shift(); }
+  const g = P.ghost;
+  if (g?.ball.moving && !g.ball.inTunnel && Math.floor(G.t * 20) !== g.lastTr) { g.lastTr = Math.floor(G.t * 20); g.trail.push([g.ball.x, g.ball.y]); if (g.trail.length > 60) g.trail.shift(); }
+
+  // kameran
+  const topH = V.top + 30, botH = V.bot + 44, availH = V.H - topH - botH;
+  const ox = Math.round((V.W - C.w) / 2);
+  let want;
+  if (C.h <= availH) want = -(availH - C.h) / 2;
+  else want = Math.max(0, Math.min(C.h - availH, b.y - availH * 0.55));
+  if (P.camY == null) P.camY = C.h <= availH ? want : Math.max(0, Math.min(C.h - availH, C.cup.y - availH / 2));
+  const introLeft = P.intro - (G.t - P.t0);
+  if (introLeft < 0.9 || C.h <= availH) P.camY += (want - P.camY) * Math.min(1, dt * (b.moving ? 5 : 3));
+  const oy = Math.round(topH - P.camY);
+
+  // banan
+  rect(c, 0, 0, V.W, V.H, PAL.for1);
+  if (P.baked) c.drawImage(P.baked.canvas, ox - P.baked.ox, oy - P.baked.oy);
+  drawLive(c, C, ox, oy, G.t, b.t, { squish: P.squish, flagUp: P.done ? P.flagUp : 0 });
+  drawSpectators(c, P.spect, ox, oy, G.t, P.done || (G.t - P.cheer < 2.5 && P.cheer));
+  // spåren
+  const tr = TRAILS[S.trail] || TRAILS.prickar;
+  P.trail.forEach(([x, y, t], i) => {
+    if (i % 2) return;
+    const X = ox + x, Y = oy + y;
+    if (tr.leaf) { rect(c, X, Y, 2, 1, i % 4 ? PAL.gr3 : PAL.au1); }
+    else if (tr.spark) { if ((i + Math.floor(G.t * 10)) % 3) rect(c, X, Y, 1, 1, PAL.au0); }
+    else if (tr.fly) { const k = Math.sin(G.t * 5 + i) > 0; rect(c, X, Y + (k ? -1 : 0), 1, 1, '#d8ff7a'); }
+    else if (tr.bub) { rect(c, X, Y, 2, 2, PAL.wa1); rect(c, X, Y, 1, 1, PAL.wa0); }
+    else rect(c, X, Y, 1, 1, PAL.cr1);
+  });
+  // spökbollen
+  if (g) {
+    g.trail.forEach(([x, y], i) => { if (i % 2 === 0) rect(c, ox + x, oy + y, 1, 1, 'rgba(232,228,255,0.45)'); });
+    if (!g.ball.inTunnel && !(g.ball.sunk && G.t - g.sunkAt > 1.5)) {
+      drawBall(c, ox + g.ball.x, oy + g.ball.y, 'spok', 0.55);
+      const nm = g.name, w = textW(nm) + 6, lx = Math.round(ox + g.ball.x - w / 2), ly = Math.round(oy + g.ball.y - 15);
+      rect(c, lx, ly, w, 10, 'rgba(27,42,31,0.75)'); text(c, nm, lx + 3, ly + 1, { color: '#e8e4ff' });
+    }
+  }
+  // banvakten står bredvid bollen när den ligger still
+  if (!b.moving && !b.sunk && !P.done) {
+    const vakt = SPR.vakt(), a = P.aim ? P.aim.angle : -Math.PI / 2;
+    const sx = Math.round(ox + b.x - Math.cos(a) * 9 - Math.sin(a) * 6), sy = Math.round(oy + b.y - Math.sin(a) * 9 + Math.cos(a) * 6);
+    rect(c, sx - 4, sy + 6, 9, 2, PAL.shadow);
+    draw(c, vakt, sx - 8, sy - 9, Math.cos(a) < 0);
+  }
+  // bollen
+  if (!b.inTunnel && !(b.sunk)) drawBall(c, ox + b.x, oy + b.y, S.ball);
+  // gnistor, stänk och konfetti
+  P.sparks = P.sparks.filter((s) => G.t - s.t < s.life);
+  for (const s of P.sparks) { const k = G.t - s.t; rect(c, ox + s.x + s.vx * k, oy + s.y + s.vy * k + 60 * k * k, 2, 2, s.col); }
+  // siktet
+  aimInput(c, ox, oy, topH, botH);
+  if (P.done && G.t - P.cheer < 1.2) {
+    const nm = P.ball.strokes === 1 ? L(['HOLE IN ONE!', 'HOLE IN ONE!']) : null;
+    if (nm) text(c, nm, V.W / 2, oy + C.cup.y - 34, { align: 'c', scale: 2, color: PAL.au1, outline: PAL.for0 });
+  }
+  hud(c, topH, botH);
+}
+
+function stopped() {
+  const b = P.ball;
+  if (b.strokes >= MAX_STROKES && !b.sunk) {
+    P.picked = true; P.done = true;
+    say1(L(['The moss folk carry your ball to the cup.', 'Mossfolket bär bollen till hålet.']));
+    play('mossa_oj');
+    b.x = P.C.cup.x; b.y = P.C.cup.y;
+    setTimeout(finish, 1200);
+  }
+}
+
+function aimInput(c, ox, oy, topH, botH) {
+  const b = P.ball, Pt = pointer;
+  const canAim = !b.moving && !b.sunk && !P.done && !G.modal && (G.t - P.t0) > 0.3;
+  if (canAim && Pt.down && !P.aim && !P.blockAim) {
+    if (Pt.sy < topH || Pt.sy > V.H - botH || onHit(Pt.sx, Pt.sy)) P.blockAim = true;
+    else P.aim = { angle: -Math.PI / 2, power: 0 };
+  }
+  if (!Pt.down) P.blockAim = false;
+  if (P.aim) {
+    const dx = Pt.sx - Pt.x, dy = Pt.sy - Pt.y, len = Math.hypot(dx, dy);
+    if (len > 3) { P.aim.angle = Math.atan2(dy, dx); P.aim.power = Math.min(1, len / 80); }
+    else P.aim.power = 0;
+    if (!Pt.down || !canAim) {
+      const a = P.aim; P.aim = null;
+      if (canAim && a.power > 0.05) doShot(a.angle, a.power); else if (a.power > 0) play('fel', 0.3);
+      return;
+    }
+    // prickad linje åt slagets håll
+    const a = P.aim.angle, pw = P.aim.power, L0 = 8 + pw * 64;
+    for (let d = 6; d < L0; d += 4) { const x = ox + b.x + Math.cos(a) * d, y = oy + b.y + Math.sin(a) * d; rect(c, x - 1, y - 1, 2, 2, PAL.for0); rect(c, x - 0.5, y - 0.5, 1, 1, pw > 0.85 ? PAL.au1 : PAL.cr0); }
+    // fingret
+    const fx = Pt.x, fy = Pt.y;
+    rect(c, fx - 1, fy - 1, 3, 3, 'rgba(233,240,208,0.5)');
+    // Siktkvisten: var bollen studsar första gången
+    if (P.club === 'kvist' && pw > 0.05) {
+      const key = Math.round(a * 200) + ':' + Math.round(pw * 100);
+      if (P.kvistKey !== key) { P.kvistKey = key; P.kvist = previewBounce(a, pw); }
+      for (let i = 0; i < P.kvist.length; i += 2) if ((i / 2) % 3 === 0) rect(c, ox + P.kvist[i], oy + P.kvist[i + 1], 1, 1, PAL.au0);
+    }
+  }
+  // första hålets hand: visar hur man drar
+  if (G.guide === 1 && canAim && !P.aim) {
+    const k = (G.t * 0.7) % 1, hx = ox + b.x + k * 2, hy = oy + b.y + 8 + k * 30;
+    for (let d = 8; d < 8 + k * 30; d += 3) rect(c, ox + b.x, oy + b.y + d, 1, 1, PAL.cr0);
+    hand(c, hx, hy);
+  }
+}
+function hand(c, x, y) {
+  const rows = ['..kk....', '.kcck...', '.kcck...', '.kcckkk.', 'kkcccckk', 'kccccccck', 'kccccccck', '.kcccccck', '..kccccck', '...kkkkk.'];
+  const P2 = { k: PAL.for0, c: PAL.cr0 };
+  rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (P2[r[i]]) rect(c, x - 3 + i, y + j, 1, 1, P2[r[i]]); });
+}
+function previewBounce(a, p) {
+  const b = cloneBall(P.ball), ev = [], path = [];
+  if (!shoot(P.C, b, a, p, fx())) return path;
+  for (let i = 0; i < 240 * 3 && b.moving; i++) {
+    step(P.C, b, fx(), ev);
+    if (i % 3 === 0) path.push(b.x, b.y);
+    if (ev.some((e) => ['wood', 'stone', 'tree', 'mush', 'spin'].includes(e.t))) { for (let k = 0; k < 240 * 0.25 && b.moving; k++) { step(P.C, b, fx(), ev); if (k % 3 === 0) path.push(b.x, b.y); } break; }
+    if (b.inTunnel || ev.some((e) => e.t === 'water' || e.t === 'cup')) break;
+  }
+  return path;
+}
+
+// ---------- överst och nederst ----------
+function hud(c, topH, botH) {
+  const h = P.hole, b = P.ball, x = V.cx, w = V.cw;
+  // överst: hålets skylt
+  panel(c, 2, V.top + 1, V.W - 4, 27, 'plank');
+  const label = P.opts.daily ? L(['Today\'s hole', 'Dagens hål']) : L(h.name);
+  text(c, label, x + 10, V.top + 5, { color: PAL.cr0, shadow: PAL.wd4 });
+  text(c, P.opts.daily ? L(['No. {0} · par {1}', 'Nr {0} · par {1}'], h.n, h.par) : L(['Hole {0} · par {1}', 'Hål {0} · par {1}'], h.n, h.par), x + 10, V.top + 16, { color: PAL.au0 });
+  const sx = x + w - 10;
+  text(c, L(['Strokes {0}', 'Slag {0}'], b.strokes), sx - 46, V.top + 5, { align: 'r', color: PAL.cr0, shadow: PAL.wd4 });
+  icon(c, 'kotte', sx - 40, V.top + 3);
+  text(c, String(S.cones), sx, V.top + 8, { align: 'r', color: PAL.au0, shadow: PAL.wd4 });
+  if (P.ghost) { const gs = P.ghost.ball.sunk ? P.ghost.ball.strokes : null; text(c, L(['Ghost {0}: {1}', 'Spöke {0}: {1}'], P.ghost.name, gs ?? '…'), sx - 46, V.top + 16, { align: 'r', color: '#d8d2ff' }); }
+  // nederst: klubba, kraft och meny
+  const by = V.H - V.bot - 40;
+  panel(c, 2, by, V.W - 4, 38, 'moss');
+  const clubOk = !P.opts.daily;
+  iconButton(c, x + 6, by + 8, 'club', () => { if (clubOk) G.show('clubs'); else say1(L(['Everyone plays today\'s hole with the Old Putter.', 'Alla spelar dagens hål med Gamla puttern.'])); }, { size: 24 });
+  iconButton(c, x + w - 30, by + 8, 'pause', () => G.show('pause'), { size: 24 });
+  const mx = x + 36, mw = w - 72;
+  if (P.aim) {
+    text(c, L(['Power', 'Kraft']), mx + mw / 2, by + 5, { align: 'c', color: PAL.cr1 });
+    rect(c, mx, by + 17, mw, 10, PAL.for0); rect(c, mx + 1, by + 18, mw - 2, 8, PAL.for2);
+    const f = Math.round((mw - 2) * P.aim.power);
+    for (let i = 0; i < f; i++) rect(c, mx + 1 + i, by + 18, 1, 8, i / (mw - 2) > 0.85 ? PAL.rd1 : i / (mw - 2) > 0.6 ? PAL.au1 : PAL.gr3);
+    for (let i = 1; i < 10; i++) rect(c, mx + Math.round((mw * i) / 10), by + 18, 1, 2, PAL.for0);
+    if (G.anchor) G.anchor.power = { x: mx, y: by + 14, w: mw, h: 16 };
+  } else {
+    const cl = CLUBS[P.club];
+    text(c, L(cl.name), mx + mw / 2, by + 7, { align: 'c', color: PAL.au0 });
+    const tip = b.moving ? L(['Rolling …', 'Rullar …']) : P.done ? '' : P.opts.daily ? L(['Same hole for everyone today', 'Samma hål för alla i dag']) : L(['Drag back from the ball', 'Dra bakåt från bollen']);
+    text(c, tip, mx + mw / 2, by + 20, { align: 'c', color: PAL.cr2 });
+  }
+  // nytt på det här hålet
+  if (P.tip && !P.done) {
+    const tw = Math.min(w - 24, 220), tx = Math.round(V.W / 2 - tw / 2), th = 30, ty = by - th - 6;
+    panel(c, tx, ty, tw, th, 'birch');
+    icon(c, 'info', tx + 4, ty + 6);
+    para(c, L(P.tip), tx + 22, ty + 5, tw - 26, { color: PAL.for1 });
+  }
+  // guidens steg på spelskärmen
+  if (G.guide === 1 && !P.aim && !b.moving) guideBubble(c, L(['Drag back from the ball to aim.', 'Dra bakåt från bollen för att sikta.']), topH + 6);
+  if (G.guide === 1 && P.aim) guideBubble(c, L(['Longer drag, harder putt. Let go to putt!', 'Längre drag, hårdare slag. Släpp för att slå!']), by - 34);
+}
+function guideBubble(c, msg, y) {
+  const tw = Math.min(V.cw - 24, 220), tx = Math.round(V.W / 2 - tw / 2), th = 26;
+  panel(c, tx, y, tw, th, 'birch');
+  draw(c, SPR.mossa(), tx + 2, y + 5);
+  para(c, msg, tx + 20, y + 4, tw - 50, { color: PAL.for1 });
+  button(c, tx + tw - 28, y + 5, 24, 16, L(['Skip', 'Hoppa']), () => G.guideSkip?.(), { kind: 'cream' });
+}
+export const _play = () => P;
+export const _shoot = (a, p) => { if (P && !P.ball.moving && !P.done) doShot(a, p); };   // för proven (tools/shot.mjs)

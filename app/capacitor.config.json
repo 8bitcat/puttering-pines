@@ -2,13 +2,13 @@
   "appId": "io.eightbitcat.putteringpines",
   "appName": "Puttering Pines",
   "webDir": "www",
-  "backgroundColor": "#12111f",
+  "backgroundColor": "#1b2a1f",
   "ios": {
     "contentInset": "never",
     "scrollEnabled": false,
     "allowsLinkPreview": false,
     "preferredContentMode": "mobile",
-    "backgroundColor": "#12111f"
+    "backgroundColor": "#1b2a1f"
   },
   "plugins": {
     "CapacitorUpdater": {

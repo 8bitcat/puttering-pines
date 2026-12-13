@@ -1,0 +1,601 @@
+// Startskärmen, parkkartan och alla rutor (resultat, butik, boden, dagens belöning, kompisar, veckoturneringen,
+// inställningar, fler spel, guiden). Allt i spelets eget formspråk: träskyltar, näver, mossa och kottar.
+import { V, PAL, rect, panel, icon, draw, drawScaled, SPR, drawBall, glow, dither, hash2, fillPat, BALLS } from './gfx.js';
+import { text, para, textW, LINE } from './font.js';
+import { hit, button, iconButton, modal, scroll, endScroll } from './ui.js';
+import { G, say1 } from './app.js';
+import { L, LANG, setLang } from './i18n.js';
+import { AREAS, AREA_ORDER, CLUBS, CLUB_ORDER, BALL_INFO, BALL_ORDER, TRAIL_INFO, TRAIL_ORDER, GIFTS, MORE, CUP_PRIZE } from './data.js';
+import { S, persist, today, addDays, weekOf, streakNow, streakAtRisk, freezeLeft, giftReady, takeGift, owns, season, PRODUCTS, ORDER, nick, rollNick, rank, holesIn, starsIn, doneIn, areaState, repairArea, nextHole, nextGoal, hasItem, buyItem, bagOffer, totalStars } from './state.js';
+import { play, soundOn, musicOn, setMusic, setSfx } from './sound.js';
+import { startHole } from './play.js';
+import { buy, restore, priceText } from './shop.js';
+import { notisOn, setNotis, askOnce, declineAsk } from './notify.js';
+import { vanner } from './vanner.js';
+import { APP_STORE_ID, VERSION, WEB } from './config.js';
+import { dailyHole, dayNumber } from './daily.js';
+import { strToShots } from './golf.js';
+
+const openUrl = (u) => { try { window.open(u, '_blank'); } catch { /* ok */ } };
+function countdown() { const d = new Date(), m = new Date(d); m.setHours(24, 0, 0, 0); const s = Math.max(0, Math.floor((m - d) / 1000)); const p = (n) => String(n).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; }
+function stars(c, n, x, y, max = 3) { for (let i = 0; i < max; i++) text(c, i < n ? '★' : '☆', x + i * 9, y, { color: i < n ? PAL.au2 : PAL.cr3 }); }
+function bar(c, x, y, w, f, col = PAL.au1) { rect(c, x, y, w, 7, PAL.for0); rect(c, x + 1, y + 1, w - 2, 5, PAL.for2); const k = Math.round((w - 2) * Math.max(0, Math.min(1, f))); rect(c, x + 1, y + 1, k, 5, col); rect(c, x + 1, y + 1, k, 1, PAL.au0); }
+const anchor = (k, x, y, w, h) => { (G.anchor ||= {})[k] = { x, y, w, h }; };
+
+// ---------- att spela ----------
+export function playHole(h) {
+  const rec = S.holes[h.id], shots = rec?.shots ? strToShots(rec.shots) : [];
+  startHole(h, { ghost: shots.length ? { name: L(['Your best', 'Ditt bästa']), shots } : null, onDone: (r) => G.onHoleDone(r) });
+}
+export function playDaily(ghost = null, date = today()) {
+  const h = dailyHole(date);
+  if (!ghost && date === today()) { const g = bestFriendGhost(); if (g) ghost = g; }
+  if (!ghost && S.daily[date]?.shots) ghost = { name: L(['Your try', 'Ditt försök']), shots: strToShots(S.daily[date].shots) };
+  startHole(h, { daily: date, ghost, onDone: (r) => G.onDailyDone(r) });
+}
+function bestFriendGhost() {
+  const list = (vanner.cachad?.()?.vanner || []).filter((f) => f.idag?.spok);
+  if (!list.length) return null;
+  list.sort((a, b) => (a.idag.slag || 99) - (b.idag.slag || 99));
+  const f = list[0];
+  return { name: f.namn || '?', shots: strToShots(f.idag.spok) };
+}
+
+// ---------- startskärmen ----------
+let sky = null;
+function skyCanvas(w, h) {
+  if (sky && sky.width === w && sky.height === h) return sky;
+  sky = document.createElement('canvas'); sky.width = w; sky.height = h;
+  const g = sky.getContext('2d');
+  const bands = [PAL.for1, '#3a3a2a', PAL.sky2, PAL.sky1, PAL.sky0];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const f = (y / h) * (bands.length - 1), i = Math.floor(f), k = f - i;
+    g.fillStyle = dither(x, y, k) ? bands[Math.min(bands.length - 1, i + 1)] : bands[i];
+    g.fillRect(x, y, 1, 1);
+  }
+  for (let i = 0; i < 24; i++) { const h2 = hash2(i, 3, 5); if ((h2 % h) < h * 0.4) { g.fillStyle = PAL.cr1; g.fillRect(h2 % w, (h2 >> 8) % Math.floor(h * 0.35), 1, 1); } }
+  return sky;
+}
+export function drawHome(c, dt) {
+  const x = V.cx, w = V.cw, t = G.t;
+  const ph = 178, py = V.H - V.bot - ph - 4, horizon = Math.max(V.top + 70, py - 46);
+  c.drawImage(skyCanvas(V.W, horizon + 10), 0, 0);
+  // sol, kullar och granar i tre lager
+  glow(c, V.W * 0.7, horizon - 6, 30, '#ffcf86', 1.6);
+  rect(c, Math.round(V.W * 0.7) - 6, horizon - 12, 12, 8, PAL.sky0);
+  const gran = SPR.gran();
+  for (let layer = 0; layer < 3; layer++) {
+    const s = [1, 2, 3][layer], base = horizon + layer * 8, col = [PAL.for3, PAL.for2, PAL.for1][layer];
+    rect(c, 0, base + 6 * s - 2, V.W, V.H, col);
+    for (let i = -1; i < V.W / (10 * s) + 1; i++) { const h = hash2(i, layer, 2), xx = i * 10 * s + (h % (6 * s)) + Math.round(Math.sin(t * 0.1 + layer) * 0) - 4; drawScaled(c, gran, xx, base - 10 * s + (h >> 6) % (4 * s), s, h % 2 === 0); }
+  }
+  // gräsmattan med flaggan, banvakten och mossgubbarna
+  const gy = horizon + 40;
+  rect(c, 0, gy, V.W, py - gy + 8, PAL.gr1);
+  for (let yy = gy; yy < py + 8; yy += 2) for (let xx = (yy >> 1) % 4; xx < V.W; xx += 4 + (hash2(xx, yy) % 5)) rect(c, xx, yy, 1, 1, PAL.gr2);
+  rect(c, 0, gy, V.W, 1, PAL.gr3);
+  const fl = SPR.flagga(), fx = x + w - 70, fy = gy + 4;
+  drawScaled(c, fl, fx, fy - 18, 2, Math.floor(t * 2) % 2 === 0);
+  const vakt = SPR.vakt();
+  drawScaled(c, vakt, x + 30, gy - 12, 2);
+  drawBall(c, x + 70 + Math.round(Math.max(0, (t % 6) - 3) * 18), gy + 14, S.ball, 1, 2);
+  const m1 = Math.floor(t * 3) % 6 < 2;
+  drawScaled(c, m1 ? SPR.mossaHopp() : SPR.mossa(), fx + 30, gy - 2, 1.5 | 0 || 1);
+  drawScaled(c, SPR.mossa(), fx - 22, gy + 4, 1, true);
+  // loggan på en hängande träskylt
+  const ly = V.top + 8, lw = Math.min(w - 16, 200), lx = Math.round(V.W / 2 - lw / 2), bob = Math.round(Math.sin(t * 1.3) * 1.2);
+  rect(c, lx + 16, ly - 8, 1, 10 + bob, PAL.wd4); rect(c, lx + lw - 17, ly - 8, 1, 10 + bob, PAL.wd4);
+  panel(c, lx, ly + bob, lw, 46, 'plank');
+  text(c, 'PUTTERING', V.W / 2, ly + 6 + bob, { align: 'c', scale: 2, color: PAL.au1, outline: PAL.wd4 });
+  text(c, 'PINES', V.W / 2, ly + 26 + bob, { align: 'c', scale: 2, color: PAL.cr0, outline: PAL.wd4 });
+  draw(c, SPR.kotte(), lx + 6, ly + 15 + bob); draw(c, SPR.kotte(), lx + lw - 22, ly + 15 + bob, true);
+  // panelen
+  panel(c, x + 4, py, w - 8, ph, 'moss');
+  const ix = x + 10, iw = w - 20;
+  // nästa mål
+  const goal = nextGoal(), sn = streakNow();
+  icon(c, 'flame', ix - 2, py + 4); text(c, String(sn), ix + 15, py + 9, { color: sn ? PAL.au1 : PAL.cr4 });
+  icon(c, 'kotte', ix + iw - 50, py + 4); text(c, String(S.cones), ix + iw - 32, py + 9, { color: PAL.au0 });
+  if (streakAtRisk() && !S.daily[today()]) text(c, L(['streak at risk!', 'sviten i fara!']), ix + 28, py + 9, { color: PAL.rd0 });
+  let gtxt = '', gf = 0;
+  if (goal.kind === 'repair') { gtxt = L(['Repair {0}: {1}/{2}', 'Laga {0}: {1}/{2}'], L(AREAS[goal.area].name), Math.min(S.cones, goal.cost), goal.cost); gf = S.cones / goal.cost; }
+  else if (goal.kind === 'finish') { gtxt = L(['Finish {0}: {1} holes left', 'Klara {0}: {1} hål kvar'], L(AREAS[goal.area].name), goal.left); gf = doneIn(goal.area) / holesIn(goal.area).length; }
+  else if (goal.kind === 'soon' || goal.kind === 'all') { gtxt = L(['All open parts repaired! ★ {0}', 'Alla öppna delar lagade! ★ {0}'], totalStars()); gf = 1; }
+  text(c, gtxt, ix, py + 23, { color: PAL.cr1 });
+  bar(c, ix, py + 34, iw, gf);
+  hit(ix, py + 20, iw, 22, () => G.go('map'));
+  let y = py + 46;
+  const nh = nextHole();
+  button(c, ix, y, iw, 32, nh ? L(['Play', 'Spela']) : L(['Park map', 'Parkkartan']), () => { if (nh) playHole(nh); else G.go('map'); }, { kind: 'gold', icon: 'play', scale: 2 });
+  anchor('play', ix, y, iw, 32);
+  y += 34;
+  text(c, nh ? `${L(AREAS[nh.area].name)} · ${L(['hole {0}', 'hål {0}'], nh.n)} · ${L(nh.name)}` : L(['Replay holes for more stars', 'Spela om hål för fler stjärnor']), x + w / 2, y, { align: 'c', color: PAL.cr2 });
+  y += 12;
+  const done = S.daily[today()];
+  button(c, ix, y, iw, 26, done ? L(['Today\'s hole: {0} strokes ✓', 'Dagens hål: {0} slag ✓'], done.strokes) : L(['Today\'s hole', 'Dagens hål']), () => { if (done) G.show('daily'); else playDaily(); }, { kind: done ? 'green' : 'wood', icon: done ? 'check' : 'sun', dot: !done });
+  anchor('daily', ix, y, iw, 26);
+  y += 28;
+  text(c, done ? L(['New hole in {0}', 'Nytt hål om {0}'], countdown()) : L(['No. {0} · same for everyone · race your friends', 'Nr {0} · samma för alla · tävla mot vännerna'], dayNumber(today())), x + w / 2, y, { align: 'c', color: PAL.cr2 });
+  y += 13;
+  const btns = [['gift', () => G.show('gift'), giftReady(), 'gift'], ['map', () => G.go('map'), false, 'map'], ['shop', () => G.show('shop'), bagOffer(), 'shop'], ['trophy', () => G.show('cup'), false, 'cup'], ['friends', () => G.show('friends'), false, 'friends'], ['settings', () => G.show('settings'), false, 'settings']];
+  const gap = Math.floor((iw - btns.length * 26) / (btns.length - 1));
+  btns.forEach(([ic, fn, dt2, k], i) => { iconButton(c, ix + i * (26 + gap), y, ic, fn, { size: 26, dot: dt2 }); anchor(k, ix + i * (26 + gap), y, 26, 26); });
+  // väskan: startpaketet med nedräkning
+  if (bagOffer() && !G.modal) {
+    const left = Math.max(0, S.bagUntil - Date.now()), hh = Math.floor(left / 3600e3), mm = Math.floor(left / 60e3) % 60;
+    const bw = 116, bx = x + w - bw - 6, by2 = horizon + 4;
+    panel(c, bx, by2, bw, 26, 'birch');
+    icon(c, 'shop', bx + 3, by2 + 5);
+    text(c, L(['Ranger\'s Bag', 'Banvaktens väska']), bx + 21, by2 + 4, { color: PAL.wd3 });
+    text(c, L(['{0} h {1} min left', '{0} h {1} min kvar'], hh, mm), bx + 21, by2 + 14, { color: PAL.rd2 });
+    hit(bx, by2, bw, 26, () => G.show('shop', { mark: 'vaska' }));
+  }
+  guideHome(c);
+}
+
+// ---------- guiden (steg 3–5 på startskärmen; 1–2 är på första hålet) ----------
+const GUIDE = {
+  3: { a: 'play', t: ['Sink the ball in few strokes: 1 to 3 stars, and stars give pinecones.', 'Sänk bollen på få slag: 1 till 3 stjärnor, och stjärnorna ger kottar.'] },
+  4: { a: 'map', t: ['Pinecones repair the next part of the park: the bridge, the mine, the ruins.', 'Kottarna lagar nästa del av parken: bron, gruvan, ruinen.'] },
+  5: { a: 'daily', t: ['Today\'s hole is the same for everyone. Race your friends\' ghost balls!', 'Dagens hål är samma för alla. Tävla mot vännernas spökbollar!'] },
+  6: { a: 'gift', t: ['Come back every day for a gift. Day 7 brings a new ball.', 'Kom tillbaka varje dag för en gåva. Dag 7 ger en ny boll.'] },
+};
+function guideHome(c) {
+  const g = GUIDE[G.guide];
+  if (!g || G.modal) return;
+  const a = G.anchor?.[g.a];
+  rect(c, 0, 0, V.W, V.H, 'rgba(8,16,10,0.55)');
+  if (a) { const p = Math.floor(G.t * 3) % 2; rect(c, a.x - 3, a.y - 3, a.w + 6, a.h + 6, p ? PAL.au1 : PAL.au0); }
+  if (a) { c.save(); c.globalCompositeOperation = 'destination-out'; c.restore(); }
+  const tw = Math.min(V.cw - 20, 210), tx = Math.round(V.W / 2 - tw / 2), ty = a && a.y > V.H / 2 ? Math.max(V.top + 60, a.y - 84) : (a ? a.y + a.h + 10 : V.H / 2);
+  panel(c, tx, ty, tw, 66, 'birch');
+  draw(c, SPR.mossa(), tx + 4, ty + 6);
+  para(c, L(g.t), tx + 24, ty + 6, tw - 30, { color: PAL.for1 });
+  text(c, `${G.guide - 2}/4`, tx + 8, ty + 50, { color: PAL.cr4 });
+  button(c, tx + tw - 64, ty + 44, 58, 18, G.guide >= 6 ? L(['Let\'s go!', 'Nu kör vi!']) : L(['Next', 'Nästa']), () => G.guideNext(G.guide + 1), { kind: 'gold' });
+  button(c, tx + tw - 124, ty + 44, 56, 18, L(['Skip', 'Hoppa över']), () => G.guideSkip(), { kind: 'cream' });
+  if (a) { const ax = Math.round(a.x + a.w / 2), above = ty < a.y; for (let i = 0; i < 6; i++) rect(c, ax - (above ? 5 - i : i), above ? ty + 66 + i : ty - 6 + i, 1 + 2 * (above ? 5 - i : i), 1, PAL.cr1); }
+  hit(0, 0, V.W, V.H, null, { quiet: true });
+}
+
+// ---------- parkkartan ----------
+function header(c, title, onBack) {
+  const y = V.top + 2;
+  panel(c, 2, y, V.W - 4, 26, 'plank');
+  iconButton(c, V.cx + 6, y + 3, 'back', onBack, { size: 20 });
+  text(c, title, V.W / 2, y + 9, { align: 'c', color: PAL.cr0, shadow: PAL.wd4 });
+  icon(c, 'kotte', V.cx + V.cw - 46, y + 5); text(c, String(S.cones), V.cx + V.cw - 10, y + 9, { align: 'r', color: PAL.au0, shadow: PAL.wd4 });
+  return y + 30;
+}
+function areaArt(c, a, x, y, w, h, t) {
+  const A = AREAS[a];
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+  rect(c, x, y, w, h, PAL.gr1);
+  for (let yy = y; yy < y + h; yy += 2) for (let xx = x + ((yy >> 1) % 3); xx < x + w; xx += 3 + (hash2(xx, yy, 4) % 4)) rect(c, xx, yy, 1, 1, PAL.gr2);
+  const gran = SPR.gran();
+  if (a === 'brook') { for (let xx = x; xx < x + w; xx++) { const yy = y + h / 2 + Math.round(Math.sin(xx * 0.08) * 4); rect(c, xx, yy - 5, 1, 10, PAL.wa2); if ((xx + Math.floor(t * 8)) % 9 === 0) rect(c, xx, yy - 2, 2, 1, PAL.wa0); } }
+  if (a === 'mine') { rect(c, x, y, w, h, PAL.st2); for (let yy = y; yy < y + h; yy += 4) for (let xx = x + ((yy / 4) % 2) * 3; xx < x + w; xx += 6) { rect(c, xx, yy, 5, 3, PAL.st1); rect(c, xx, yy, 5, 1, PAL.st0); } rect(c, x + w / 2 - 12, y + h - 22, 24, 22, PAL.for0); rect(c, x + w / 2 - 14, y + h - 24, 28, 3, PAL.wd2); }
+  if (a === 'ruins') { for (let i = 0; i < 4; i++) { const px = x + 14 + i * (w - 28) / 3; rect(c, px - 4, y + 8 + (i % 2) * 6, 8, h - 10, PAL.st1); rect(c, px - 5, y + 6 + (i % 2) * 6, 10, 3, PAL.st0); } }
+  if (a === 'marsh') { rect(c, x, y, w, h, PAL.wa3); for (let xx = x; xx < x + w; xx += 6) rect(c, xx, y + h / 2, 5, 2, PAL.wd1); }
+  if (a === 'peak') { for (let i = 0; i < 3; i++) { const px = x + 20 + i * 50; for (let k = 0; k < 30; k++) rect(c, px - k, y + h - 30 + k, k * 2, 1, i % 2 ? PAL.st2 : PAL.st1); rect(c, px - 3, y + h - 30, 6, 3, PAL.white); } }
+  for (let i = 0; i < 6; i++) { const h2 = hash2(i, a.length, 9); if (a !== 'mine') draw(c, gran, x + (h2 % (w - 16)), y + ((h2 >> 8) % Math.max(1, h - 16)), h2 % 2 === 0); }
+  if (A.soon) { c.globalAlpha = 0.55; rect(c, x, y, w, h, PAL.for1); c.globalAlpha = 1; for (let i = 0; i < 40; i++) { const h2 = hash2(i, Math.floor(t * 2), 3); rect(c, x + (h2 % w), y + ((h2 >> 8) % h), 2, 1, 'rgba(233,240,208,0.25)'); } }
+  c.restore();
+}
+export function drawMap(c) {
+  fillPat(c, 'forest', 0, 0, V.W, V.H);
+  const y0 = header(c, L(['Park map', 'Parkkartan']), () => G.go('home'));
+  const x = V.cx + 4, w = V.cw - 8;
+  const goal = nextGoal();
+  const gt = goal.kind === 'repair' ? (goal.need > 0 ? L(['Next: {0} more pinecones to repair {1}', 'Nästa: {0} kottar till för att laga {1}'], goal.need, L(AREAS[goal.area].name)) : L(['You can repair {0} now!', 'Du kan laga {0} nu!'], L(AREAS[goal.area].name))) : goal.kind === 'finish' ? L(['Next: finish {0} ({1} holes left)', 'Nästa: klara {0} ({1} hål kvar)'], L(AREAS[goal.area].name), goal.left) : L(['The moss folk are building the next part.', 'Mossfolket bygger nästa del.']);
+  panel(c, x, y0, w, 18, 'birch'); text(c, gt, V.W / 2, y0 + 5, { align: 'c', color: PAL.for1 });
+  const ly = y0 + 22, cardH = 74;
+  const off = scroll(c, 'map', x, ly, w, V.H - V.bot - ly - 4, AREA_ORDER.length * (cardH + 6));
+  AREA_ORDER.forEach((a, i) => {
+    const yy = ly + i * (cardH + 6) - off, A = AREAS[a], st = areaState(a);
+    if (yy > V.H || yy + cardH < ly) return;
+    panel(c, x, yy, w, cardH, st === 'open' ? 'plank' : 'moss');
+    areaArt(c, a, x + 4, yy + 4, 70, cardH - 8, G.t);
+    const tx = x + 80, tw = w - 86;
+    text(c, L(A.name), tx, yy + 6, { color: st === 'open' ? PAL.cr0 : PAL.cr2, shadow: PAL.wd4 });
+    if (st === 'open') {
+      const n = holesIn(a).length;
+      stars(c, 1, tx, yy + 18); text(c, `${starsIn(a)}/${n * 3}`, tx + 11, yy + 18, { color: PAL.au0 });
+      text(c, L(['{0}/{1} holes', '{0}/{1} hål'], doneIn(a), n), tx + 50, yy + 18, { color: PAL.cr1 });
+      bar(c, tx, yy + 30, tw, doneIn(a) / Math.max(1, n), PAL.gr3);
+      button(c, tx, yy + cardH - 26, tw, 20, L(['Holes', 'Hålen']), () => G.show('area', a), { kind: 'gold', icon: 'play' });
+    } else if (st === 'repair') {
+      para(c, L(A.broken), tx, yy + 18, tw, { color: PAL.rd0 });
+      bar(c, tx, yy + 32, tw, S.cones / A.cost, PAL.au1);
+      const ok = S.cones >= A.cost;
+      button(c, tx, yy + cardH - 26, tw, 20, ok ? L(['Repair · {0}', 'Laga · {0}'], A.cost) : L(['{0}/{1} pinecones', '{0}/{1} kottar'], S.cones, A.cost), () => doRepair(a), { kind: ok ? 'gold' : 'wood', icon: ok ? 'hammer' : 'kotte', dot: ok });
+    } else if (st === 'locked') {
+      icon(c, 'lock', tx, yy + 18);
+      para(c, L(['Finish the part before first.', 'Klara delen före först.']), tx + 18, yy + 20, tw - 18, { color: PAL.cr2 });
+      text(c, L(['Repair: {0} pinecones', 'Lagning: {0} kottar'], A.cost), tx, yy + cardH - 18, { color: PAL.cr3 });
+    } else {
+      para(c, L(['Coming in an update. The moss folk are still building.', 'Kommer i en uppdatering. Mossfolket bygger fortfarande.']), tx, yy + 18, tw, { color: PAL.cr3 });
+    }
+    hit(x, yy, w, cardH - 28, () => { if (st === 'open') G.show('area', a); else if (st === 'repair') doRepair(a); else say1(L(A.blurb)); });
+  });
+  endScroll(c);
+}
+function doRepair(a) {
+  const A = AREAS[a];
+  if (S.cones < A.cost) {
+    if (S.days.length >= 2) G.show('shop', { mark: 'kottpase', pitch: L(['Only {0} pinecones left to repair {1}!', 'Bara {0} kottar kvar för att laga {1}!'], A.cost - S.cones, L(A.name)) });
+    else say1(L(['Earn pinecones by sinking balls in few strokes.', 'Tjäna kottar genom att sänka bollen på få slag.']));
+    return;
+  }
+  const gift = repairArea(a);
+  if (!gift) return;
+  play('laga'); setTimeout(() => play('upplast'), 600);
+  G.st8('laga_' + a);
+  const what = gift.club ? L(CLUBS[gift.club].name) : gift.ball ? L(BALL_INFO[gift.ball].name) : '';
+  G.show('reward', { icon: 'hammer', title: L(['{0} repaired!', '{0} är lagad!'], L(A.name)), body: L(['Nine new holes are open.', 'Nio nya hål är öppna.']) + (what ? ' ' + L(['The moss folk give you: {0}.', 'Mossfolket ger dig: {0}.'], what) : ''), happy: 'laga' });
+}
+
+// ---------- rutorna ----------
+export const M = {};
+export function drawModal(c) { const f = M[G.modal]; if (f) f(c, G.mdata || {}); else G.close(); }
+
+M.area = (c, a) => {
+  const A = AREAS[a], list = holesIn(a);
+  const r = modal(c, 236, 286, L(A.name), G.close);
+  para(c, L(A.blurb), r.x + 2, r.y, r.w - 4, { color: PAL.wd3 });
+  const cw = Math.floor((r.w - 8) / 3), ch = 64, y0 = r.y + 26;
+  const firstOpen = list.findIndex((h) => !S.holes[h.id]);
+  list.forEach((h, i) => {
+    const cx = r.x + (i % 3) * (cw + 4), cy = y0 + Math.floor(i / 3) * (ch + 4), rec = S.holes[h.id];
+    const open = !!rec || i === firstOpen || i === 0;
+    panel(c, cx, cy, cw, ch, open ? 'plank' : 'moss');
+    text(c, String(h.n), cx + cw / 2, cy + 5, { align: 'c', scale: 2, color: open ? PAL.au1 : PAL.cr4, shadow: PAL.wd4 });
+    if (open) { text(c, L(['par {0}', 'par {0}'], h.par), cx + cw / 2, cy + 26, { align: 'c', color: PAL.cr1 }); stars(c, rec?.stars || 0, cx + cw / 2 - 13, cy + 38); if (rec) text(c, L(['best {0}', 'bäst {0}'], rec.best), cx + cw / 2, cy + 50, { align: 'c', color: PAL.au0 }); else if (i === firstOpen) text(c, L(['new', 'nytt'], 0), cx + cw / 2, cy + 50, { align: 'c', color: PAL.gr4 }); }
+    else icon(c, 'lock', cx + cw / 2 - 8, cy + 30);
+    hit(cx, cy, cw, ch, () => { if (open) { G.modal = null; playHole(h); } else say1(L(['Play the holes in order.', 'Spela hålen i ordning.'])); });
+  });
+};
+
+M.result = (c, d) => {
+  const r = modal(c, 222, d.daily ? 250 : 232, null, null);
+  const cx = r.x + r.w / 2, age = G.t - (d.t0 || 0);
+  for (let i = 0; i < 12; i++) { const a = G.t * 1.2 + i * 0.52, rr = 40 + Math.sin(G.t * 3 + i) * 4; rect(c, cx + Math.cos(a) * rr, r.y + 18 + Math.sin(a) * rr * 0.4, 2, 2, [PAL.au1, PAL.gr3, PAL.wd0][i % 3]); }
+  text(c, L(d.title), cx, r.y + 2, { align: 'c', scale: 2, color: d.strokes <= d.par ? PAL.au2 : PAL.wd2, outline: PAL.cr0 });
+  text(c, L(['{0} strokes · par {1}', '{0} slag · par {1}'], d.strokes, d.par), cx, r.y + 24, { align: 'c', color: PAL.for1 });
+  // stjärnorna tänds en i taget
+  for (let i = 0; i < 3; i++) { const on = i < d.stars && age > 0.3 + i * 0.25; text(c, on ? '★' : '☆', cx - 30 + i * 22, r.y + 38, { scale: 2, color: on ? PAL.au1 : PAL.cr3, outline: on ? PAL.wd3 : null }); }
+  let y = r.y + 62;
+  if (d.cones) { draw(c, SPR.kotte(), cx - 30, y - 3); text(c, `+${d.cones}`, cx - 10, y + 2, { scale: 2, color: PAL.wd2 }); y += 22; }
+  if (d.note) { y += para(c, d.note, r.x + 4, y, r.w - 8, { color: PAL.gr0, align: 'c' }) * LINE + 2; }
+  if (d.ghost?.strokes != null) { text(c, d.strokes < d.ghost.strokes ? L(['You beat {0} ({1})!', 'Du slog {0} ({1})!'], d.ghost.name, d.ghost.strokes) : d.strokes === d.ghost.strokes ? L(['Tied with {0}', 'Lika med {0}'], d.ghost.name) : L(['{0} did it in {1}', '{0} klarade det på {1}'], d.ghost.name, d.ghost.strokes), cx, y, { align: 'c', color: PAL.wd3 }); y += 13; }
+  const bw = r.w, by = r.y + r.h - 50;
+  if (d.daily) {
+    button(c, r.x, by - 26, bw, 22, L(['Share result', 'Dela resultatet']), () => G.share?.(d), { kind: 'green', icon: 'share' });
+    const half = (bw - 6) >> 1;
+    button(c, r.x, by, half, 22, L(['Friends', 'Kompisar']), () => { G.modal = 'friends'; }, { kind: 'cream', icon: 'friends' });
+    button(c, r.x + half + 6, by, half, 22, L(['Cup', 'Turnering']), () => { G.modal = 'cup'; }, { kind: 'cream', icon: 'trophy' });
+    button(c, r.x, by + 26, bw, 22, L(['Home', 'Hem']), () => { G.close(); G.leave(); }, { kind: 'gold', icon: 'home' });
+  } else {
+    const nh = d.next;
+    button(c, r.x, by - 2, bw, 26, nh ? L(['Next hole', 'Nästa hål']) : L(['Park map', 'Parkkartan']), () => { G.close(); if (nh) playHole(nh); else { G.leave(); G.go('map'); } }, { kind: 'gold', icon: nh ? 'next' : 'map' });
+    const half = (bw - 6) >> 1;
+    button(c, r.x, by + 28, half, 20, L(['Retry', 'Igen']), () => { G.close(); G.restart(); }, { kind: 'cream', icon: 'retry' });
+    button(c, r.x + half + 6, by + 28, half, 20, L(['Map', 'Kartan']), () => { G.close(); G.leave(); G.go('map'); }, { kind: 'cream', icon: 'map' });
+  }
+};
+
+M.pause = (c) => {
+  const r = modal(c, 190, 168, L(['Paused', 'Paus']), G.close);
+  let y = r.y;
+  const b = (l, ic, fn, k = 'cream') => { button(c, r.x, y, r.w, 24, l, fn, { kind: k, icon: ic }); y += 28; };
+  b(L(['Continue', 'Fortsätt']), 'play', G.close, 'gold');
+  b(L(['Restart hole', 'Börja om hålet']), 'retry', () => { G.close(); G.restart(); });
+  b(L(['Settings', 'Inställningar']), 'settings', () => { G.modal = 'settings'; });
+  b(L(['Park map', 'Parkkartan']), 'map', () => { G.close(); G.leave(); G.go('map'); });
+  b(L(['Home', 'Hem']), 'home', () => { G.close(); G.leave(); });
+};
+
+M.clubs = (c) => {
+  const r = modal(c, 230, 250, L(['Clubs', 'Klubbor']), G.close);
+  CLUB_ORDER.forEach((k, i) => {
+    const C = CLUBS[k], y = r.y + i * 48, own = hasItem(k), sel = S.club === k;
+    panel(c, r.x, y, r.w, 44, sel ? 'plank' : 'birch');
+    icon(c, 'club', r.x + 4, y + 6);
+    text(c, L(C.name), r.x + 24, y + 5, { color: sel ? PAL.au0 : PAL.wd3 });
+    para(c, L(C.desc), r.x + 24, y + 16, r.w - 30, { color: sel ? PAL.cr1 : PAL.for1 });
+    if (sel) icon(c, 'check', r.x + r.w - 20, y + 4);
+    hit(r.x, y, r.w, 44, () => { if (own) { S.club = k; persist(); play('upplast', 0.5); G.close(); } else { G.modal = 'bod'; G.mdata = { tab: 'clubs' }; } });
+    if (!own) icon(c, 'lock', r.x + r.w - 20, y + 4);
+  });
+};
+
+// ---------- butiken ----------
+const PTEXT = {
+  sasong: { name: ['Season Pass', 'Säsongskort'], desc: ['Double pinecones forever, all season balls and trails, and every old daily hole to replay.', 'Dubbla kottar för alltid, säsongens alla bollar och spår och alla gamla dagens hål att spela igen.'] },
+  vaska: { name: ['Ranger\'s Bag', 'Banvaktens väska'], desc: ['The Root Hook (better control on slopes), 3 balls and 300 pinecones.', 'Rotkroken (bättre kontroll i backar), 3 bollar och 300 kottar.'] },
+  kottpase: { name: ['Pinecone Pouch', 'Kottpåse'], desc: ['150 pinecones to repair the park faster.', '150 kottar för att laga parken snabbare.'] },
+};
+export const productName = (k) => L(PTEXT[k].name);
+let buying = null;
+async function doBuy(k) {
+  if (buying) return;
+  buying = k;
+  const res = await buy(k);
+  buying = null;
+  if (res === 'ok') { play('kop'); G.show('reward', { icon: PRODUCTS[k].icon, title: L(PTEXT[k].name), body: k === 'kottpase' ? L(['150 pinecones added. You now have {0}.', '150 kottar tillagda. Du har nu {0}.'], S.cones) : k === 'vaska' ? L(['The Root Hook is in your hand, and the balls are in the shed.', 'Rotkroken är i din hand, och bollarna ligger i boden.']) : L(['Double pinecones from now on, new balls and trails, and the archive is open.', 'Dubbla kottar från och med nu, nya bollar och spår, och arkivet är öppet.']) }); }
+  else if (res === 'web') say1(L(['Purchases are made in the iPhone app.', 'Köp görs i iPhone-appen.']));
+  else if (res === 'pending') say1(L(['Waiting for approval.', 'Väntar på godkännande.']));
+  else if (res === 'error') say1(L(['The purchase did not go through.', 'Köpet gick inte igenom.']), 'bad');
+}
+async function doRestore() { const n = await restore(); say1(n === 'web' ? L(['Purchases are made in the iPhone app.', 'Köp görs i iPhone-appen.']) : n === 'error' ? L(['Could not reach the App Store.', 'Kunde inte nå App Store.']) : n > 0 ? L(['Purchases restored.', 'Köpen är återställda.']) : L(['Nothing to restore.', 'Inget att återställa.'])); }
+M.shop = (c, d) => {
+  const r = modal(c, 240, 344, L(['Shop', 'Butik']), G.close);
+  let y = r.y;
+  if (d.pitch) { y += para(c, d.pitch, r.x + 2, y, r.w - 4, { color: PAL.rd2, align: 'c' }) * LINE + 4; }
+  for (const k of ORDER) {
+    const p = PRODUCTS[k], big = k === 'sasong', h = big ? 72 : 58, own = p.once && owns(k), mark = d.mark === k;
+    panel(c, r.x, y, r.w, h, big ? 'plank' : 'birch');
+    if (mark && Math.floor(G.t * 3) % 2) { c.strokeStyle = PAL.au1; c.lineWidth = 1; c.strokeRect(r.x + 0.5, y + 0.5, r.w - 1, h - 1); }
+    rect(c, r.x + 5, y + 7, 26, 26, PAL.wd4); rect(c, r.x + 6, y + 8, 24, 24, big ? PAL.wd2 : PAL.cr2);
+    if (k === 'kottpase') draw(c, SPR.kotte(), r.x + 10, y + 12); else icon(c, p.icon, r.x + 10, y + 11);
+    text(c, L(PTEXT[k].name), r.x + 36, y + 6, { color: big ? PAL.au0 : PAL.wd3 });
+    para(c, L(PTEXT[k].desc), r.x + 36, y + 17, r.w - 42, { color: big ? PAL.cr1 : PAL.for1 });
+    if (k === 'vaska' && bagOffer() && !own) { const left = Math.max(0, S.bagUntil - Date.now()); text(c, L(['Starter offer · {0} h left', 'Starterbjudande · {0} h kvar'], Math.ceil(left / 3600e3)), r.x + 6, y + h - 16, { color: PAL.rd2 }); }
+    const bw = 74, bx = r.x + r.w - bw - 6, by2 = y + h - 22;
+    if (own) { icon(c, 'check', bx + 6, by2 + 1); text(c, L(['Owned', 'Ägs']), bx + 24, by2 + 6, { color: big ? PAL.gr4 : PAL.gr0 }); }
+    else button(c, bx, by2, bw, 18, buying === k ? '…' : priceText(k), () => doBuy(k), { kind: big ? 'gold' : 'green' });
+    y += h + 4;
+  }
+  button(c, r.x, y, r.w, 22, L(['Ranger\'s Shed: spend pinecones', 'Banvaktens bod: handla för kottar']), () => { G.modal = 'bod'; G.mdata = {}; }, { kind: 'wood', icon: 'kotte' });
+  y += 26;
+  button(c, r.x + 30, y, r.w - 60, 18, L(['Restore purchases', 'Återställ köp']), doRestore, { kind: 'cream', icon: 'restore' });
+  para(c, L(['One-time purchases, no subscriptions. No ads, no tracking. Leaderboards are skill only.', 'Engångsköp, inga prenumerationer. Ingen reklam, ingen spårning. Topplistorna avgörs bara av skicklighet.']), r.x + 2, y + 22, r.w - 4, { color: PAL.wd3, align: 'c' });
+};
+// boden: klubbor, bollar och spår för kottar. Det man äger väljs direkt.
+M.bod = (c, d) => {
+  const r = modal(c, 240, 340, L(['Ranger\'s Shed', 'Banvaktens bod']), G.close);
+  const tab = d.tab || 'balls';
+  const tabs = [['clubs', L(['Clubs', 'Klubbor'])], ['balls', L(['Balls', 'Bollar'])], ['trails', L(['Trails', 'Spår'])]];
+  const tw = Math.floor((r.w - 8) / 3);
+  tabs.forEach(([k, l], i) => button(c, r.x + i * (tw + 4), r.y, tw, 18, l, () => { G.mdata = { tab: k }; }, { kind: tab === k ? 'gold' : 'cream' }));
+  draw(c, SPR.kotte(), r.x, r.y + 20); text(c, String(S.cones), r.x + 18, r.y + 25, { color: PAL.wd3 });
+  const list = tab === 'clubs' ? CLUB_ORDER.map((k) => [k, CLUBS[k]]) : tab === 'balls' ? BALL_ORDER.map((k) => [k, BALL_INFO[k]]) : TRAIL_ORDER.map((k) => [k, TRAIL_INFO[k]]);
+  const y0 = r.y + 38, rowH = 32;
+  const off = scroll(c, 'bod' + tab, r.x, y0, r.w, r.y + r.h - y0, list.length * rowH);
+  list.forEach(([k, info], i) => {
+    const yy = y0 + i * rowH - off, own = hasItem(k), sel = (tab === 'clubs' ? S.club : tab === 'balls' ? S.ball : S.trail) === k;
+    panel(c, r.x, yy, r.w - 4, rowH - 3, sel ? 'plank' : 'birch');
+    if (tab === 'balls') drawBall(c, r.x + 14, yy + 14, k, 1, 2); else if (tab === 'clubs') icon(c, 'club', r.x + 4, yy + 6); else trailIcon(c, k, r.x + 6, yy + 13);
+    text(c, L(info.name), r.x + 30, yy + 5, { color: sel ? PAL.au0 : PAL.wd3 });
+    const sub = own ? (sel ? L(['Selected', 'Vald']) : L(['Tap to use', 'Tryck för att välja'])) : info.cost ? L(['{0} pinecones', '{0} kottar'], info.cost) : info.season ? L(['Season Pass', 'Säsongskortet']) : info.streak ? L(['Daily gift, day 7', 'Dagens gåva, dag 7']) : info.area ? L(['Repair {0}', 'Laga {0}'], L(AREAS[info.area].name)) : '';
+    text(c, sub, r.x + 30, yy + 16, { color: sel ? PAL.cr1 : PAL.for1 });
+    if (tab === 'clubs' && !own) para(c, '', 0, 0, 1);
+    if (sel) icon(c, 'check', r.x + r.w - 24, yy + 6); else if (!own && info.cost) button(c, r.x + r.w - 58, yy + 6, 50, 16, String(info.cost), () => { if (buyItem(k, info.cost)) { play('kop'); choose(tab, k); G.st8('bod_kop'); } else { play('fel'); say1(L(['Not enough pinecones yet.', 'Inte tillräckligt med kottar än.'])); } }, { kind: S.cones >= info.cost ? 'gold' : 'dark' });
+    else if (!own) icon(c, 'lock', r.x + r.w - 24, yy + 6);
+    hit(r.x, yy, r.w - 60, rowH - 3, () => { if (own) { choose(tab, k); play('upplast', 0.5); } else if (info.season) { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; } });
+  });
+  endScroll(c);
+};
+function choose(tab, k) { if (tab === 'clubs') S.club = k; else if (tab === 'balls') S.ball = k; else S.trail = k; persist(); }
+function trailIcon(c, k, x, y) { const col = { prickar: PAL.cr0, lov: PAL.gr3, eldflugor: '#d8ff7a', gnistor: PAL.au1, bubblor: PAL.wa0 }[k]; for (let i = 0; i < 5; i++) rect(c, x + i * 3, y + Math.round(Math.sin(i + G.t * 3)), 2, 2, col); }
+
+// ---------- dagens belöning ----------
+M.gift = (c) => {
+  const r = modal(c, 232, 232, L(['Daily gift', 'Dagens gåva']), G.close);
+  const sn = streakNow(), ready = giftReady(), at = S.gift.i % 7;
+  icon(c, 'flame', r.x, r.y - 3); text(c, L(['{0} days in a row', '{0} dagar i rad'], sn), r.x + 18, r.y + 2, { color: PAL.rd2 });
+  text(c, freezeLeft() ? L(['freeze ready', 'frysskydd redo']) : L(['freeze used', 'frysskydd använt']), r.x + r.w, r.y + 2, { align: 'r', color: PAL.wa3 });
+  const cw = Math.floor((r.w - 12) / 4), chh = 64;
+  GIFTS.forEach((g, i) => {
+    const row = i < 4 ? 0 : 1, col = i < 4 ? i : i - 4, wide = i === 6, cx = r.x + col * (cw + 4), cy = r.y + 16 + row * (chh + 4), ww = wide ? cw * 2 + 4 : cw;
+    const took = i < at, now = ready && i === at;
+    panel(c, cx, cy, ww, chh, now ? 'plank' : 'moss');
+    if (now) glow(c, cx + ww / 2, cy + 32, 22 + Math.sin(G.t * 4) * 2, '#f2d34b', 1.2);
+    text(c, L(['Day {0}', 'Dag {0}'], i + 1), cx + ww / 2, cy + 5, { align: 'c', color: now ? PAL.au0 : PAL.cr2 });
+    const ball = g.ball && !S.owned[g.ball];
+    if (ball) drawBall(c, cx + ww / 2, cy + 30, g.ball, 1, 3); else draw(c, SPR.kotte(), cx + ww / 2 - 8, cy + 18);
+    text(c, ball ? L(BALL_INFO[g.ball].name) : `${g.cones}`, cx + ww / 2, cy + 46, { align: 'c', color: now ? PAL.cr0 : PAL.cr1 });
+    if (took) { rect(c, cx + 1, cy + 1, ww - 2, chh - 2, 'rgba(13,22,15,0.6)'); icon(c, 'check', cx + ww / 2 - 8, cy + 22); }
+  });
+  const by2 = r.y + 16 + 2 * (chh + 4) + 2;
+  if (ready) button(c, r.x + 20, by2, r.w - 40, 24, L(['Collect', 'Ta emot']), () => {
+    const g = takeGift(); if (!g) return;
+    play('gava'); G.st8('gava'); G.modal = null;
+    G.show('reward', g.ball ? { ball: g.ball, title: L(BALL_INFO[g.ball].name), body: L(['A new ball for a week of play! Choose it in the shed.', 'En ny boll för en veckas spel! Välj den i boden.']), happy: 'gava7' } : { kotte: true, title: L(['Day {0}', 'Dag {0}'], g.day), body: L(['{0} pinecones', '{0} kottar'], g.cones) });
+  }, { kind: 'gold', icon: 'gift' });
+  else para(c, L(['Come back tomorrow for the next card. A missed day never takes anything away.', 'Kom tillbaka i morgon för nästa kort. En missad dag tar aldrig bort något.']), r.x + 4, by2 + 2, r.w - 8, { color: PAL.wd3, align: 'c' });
+};
+
+M.reward = (c, d) => {
+  const r = modal(c, 196, 140, null, G.close);
+  const cx = r.x + r.w / 2;
+  for (let i = 0; i < 10; i++) { const a = G.t * 1.5 + i * 0.63, rr = 34 + Math.sin(G.t * 3 + i) * 4; rect(c, cx + Math.cos(a) * rr, r.y + 24 + Math.sin(a) * rr * 0.5, 2, 2, i % 2 ? PAL.au1 : PAL.gr3); }
+  glow(c, cx, r.y + 24, 26, '#f2d34b', 1.3);
+  if (d.ball) drawBall(c, cx, r.y + 22, d.ball, 1, 3); else if (d.kotte) draw(c, SPR.kotte(), cx - 8, r.y + 14); else icon(c, d.icon || 'star', cx - 8, r.y + 14);
+  text(c, d.title, cx, r.y + 46, { align: 'c', color: PAL.wd3 });
+  para(c, d.body || '', r.x + 4, r.y + 59, r.w - 8, { color: PAL.for1, align: 'c' });
+  button(c, r.x + 40, r.y + r.h - 22, r.w - 80, 20, 'OK', G.close, { kind: 'gold' });
+};
+
+M.daily = (c) => {
+  const r = modal(c, 214, 170, L(['Today\'s hole', 'Dagens hål']), G.close);
+  const rec = S.daily[today()], h = dailyHole(today());
+  text(c, L(h.name), r.x + r.w / 2, r.y + 2, { align: 'c', color: PAL.wd3 });
+  text(c, L(['No. {0} · par {1}', 'Nr {0} · par {1}'], h.n, h.par), r.x + r.w / 2, r.y + 14, { align: 'c', color: PAL.for1 });
+  if (rec) { stars(c, rec.stars, r.x + r.w / 2 - 13, r.y + 28); text(c, L(['{0} strokes · {1} cup points', '{0} slag · {1} turneringspoäng'], rec.strokes, rec.points), r.x + r.w / 2, r.y + 40, { align: 'c', color: PAL.for1 }); }
+  text(c, L(['New hole in {0}', 'Nytt hål om {0}'], countdown()), r.x + r.w / 2, r.y + 54, { align: 'c', color: PAL.wd3 });
+  const half = (r.w - 6) >> 1;
+  button(c, r.x, r.y + 70, half, 22, L(['Play again', 'Spela igen']), () => { G.close(); playDaily(); }, { kind: 'gold', icon: 'retry' });
+  button(c, r.x + half + 6, r.y + 70, half, 22, L(['Share', 'Dela']), () => G.share?.({ daily: today(), strokes: rec?.strokes, par: h.par, stars: rec?.stars, hole: h }), { kind: 'green', icon: 'share' });
+  button(c, r.x, r.y + 96, half, 22, L(['Friends', 'Kompisar']), () => { G.modal = 'friends'; }, { kind: 'cream', icon: 'friends' });
+  button(c, r.x + half + 6, r.y + 96, half, 22, L(['Archive', 'Arkivet']), () => { G.modal = 'archive'; }, { kind: 'cream', icon: 'calendar' });
+  para(c, L(['Only your first round counts for the cup.', 'Bara din första runda räknas i turneringen.']), r.x, r.y + 124, r.w, { color: PAL.cr4, align: 'c' });
+};
+M.archive = (c) => {
+  const r = modal(c, 230, 320, L(['Old daily holes', 'Gamla dagens hål']), G.close);
+  let y = r.y;
+  const ok = season();
+  if (!ok) { y += para(c, L(['Replay every old daily hole with the Season Pass. Today\'s hole is always free.', 'Spela alla gamla dagens hål igen med Säsongskortet. Dagens hål är alltid gratis.']), r.x + 2, y, r.w - 4, { color: PAL.for1 }) * LINE + 3; button(c, r.x, y, r.w, 22, L(PTEXT.sasong.name) + ' · ' + priceText('sasong'), () => { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; }, { kind: 'gold', icon: 'calendar' }); y += 26; }
+  const days = Math.min(60, Math.max(1, dayNumber(today()))), rowH = 24;
+  const off = scroll(c, 'archive', r.x, y, r.w, r.y + r.h - y, days * rowH);
+  for (let i = 0; i < days; i++) {
+    const yy = y + i * rowH - off; if (yy < y - rowH || yy > r.y + r.h) continue;
+    const date = addDays(today(), -i), rec = S.daily[date], open = i === 0 || ok, h = dailyHole(date);
+    panel(c, r.x, yy, r.w - 4, rowH - 3, open ? 'birch' : 'moss');
+    text(c, date.slice(5), r.x + 6, yy + 6, { color: open ? PAL.wd3 : PAL.cr4 });
+    text(c, L(h.name), r.x + 40, yy + 6, { color: open ? PAL.for1 : PAL.cr3 });
+    if (rec) stars(c, rec.stars, r.x + r.w - 36, yy + 6); else if (!open) icon(c, 'lock', r.x + r.w - 24, yy + 2);
+    hit(r.x, yy, r.w - 4, rowH - 3, () => { if (open) { G.close(); playDaily(null, date); } else { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; } });
+  }
+  endScroll(c);
+};
+
+// ---------- kompisar ----------
+let fr = { list: null, t: -99, code: '', busy: false, entering: false };
+M.friends = (c) => {
+  const r = modal(c, 240, 340, L(['Friends', 'Kompisar']), () => { fr.entering = false; G.close(); });
+  if (G.t - fr.t > 20 && !fr.busy) { fr.t = G.t; fr.busy = true; vanner.reg({ namn: nick(), sprak: LANG, rang: rank(), streak: streakNow() }).then(() => vanner.lista(today())).then((l) => { fr.list = l?.vanner || vanner.cachad?.()?.vanner || fr.list || []; fr.busy = false; }).catch(() => { fr.busy = false; }); }
+  const kod = vanner.kod();
+  let y = r.y;
+  panel(c, r.x, y, r.w, 54, 'plank');
+  text(c, L(['Your ranger code', 'Din banvaktskod']), r.x + 8, y + 5, { color: PAL.cr2 });
+  text(c, kod ? kod.slice(0, 3) + ' ' + kod.slice(3) : '· · ·', r.x + 8, y + 17, { scale: 2, color: PAL.au1, shadow: PAL.wd4 });
+  text(c, nick(), r.x + 8, y + 40, { color: PAL.cr0 });
+  iconButton(c, r.x + r.w - 52, y + 28, 'retry', () => { rollNick(); fr.t = -99; }, { size: 20 });
+  iconButton(c, r.x + r.w - 26, y + 28, 'share', () => G.invite?.(), { size: 20, on: true });
+  y += 58;
+  if (fr.entering) {
+    text(c, L(['Enter a friend\'s code', 'Skriv en kompis kod']), r.x + r.w / 2, y + 2, { align: 'c', color: PAL.wd3 });
+    const shown = (fr.code + '------').slice(0, 6);
+    text(c, shown.slice(0, 3) + ' ' + shown.slice(3), r.x + r.w / 2, y + 14, { align: 'c', scale: 2, color: PAL.for1 });
+    const kw = Math.floor((r.w - 8) / 3), kh = 24;
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '<', '0', 'OK'].forEach((k, i) => {
+      const kx = r.x + (i % 3) * (kw + 4), ky = y + 36 + Math.floor(i / 3) * (kh + 3);
+      button(c, kx, ky, kw, kh, k, async () => {
+        if (k === '<') fr.code = fr.code.slice(0, -1);
+        else if (k === 'OK') {
+          if (fr.code.length !== 6) return;
+          const res = await vanner.laggTill(fr.code);
+          if (res?.ok) { fr.list = res.vanner || fr.list; fr.entering = false; fr.code = ''; play('gava'); say1(L(['Friend added!', 'Kompis tillagd!'])); G.st8('kompis'); }
+          else { play('fel'); say1(res?.fel === 'kod' ? L(['No ranger has that code.', 'Ingen banvakt har den koden.']) : res?.fel === 'egen' ? L(['That is your own code.', 'Det är din egen kod.']) : L(['Could not reach the server.', 'Kunde inte nå servern.']), 'bad'); }
+        } else if (fr.code.length < 6) fr.code += k;
+      }, { kind: k === 'OK' ? (fr.code.length === 6 ? 'gold' : 'dark') : 'cream' });
+    });
+    button(c, r.x + 40, y + 36 + 4 * (kh + 3) + 2, r.w - 80, 20, L(['Cancel', 'Avbryt']), () => { fr.entering = false; fr.code = ''; }, { kind: 'wood' });
+    return;
+  }
+  button(c, r.x, y, r.w, 22, L(['Add a friend with a code', 'Lägg till kompis med kod']), () => { fr.entering = true; fr.code = ''; }, { kind: 'green', icon: 'friends' });
+  y += 26;
+  const list = fr.list || vanner.cachad?.()?.vanner || [];
+  if (!list.length) { para(c, fr.busy && !fr.list ? L(['Looking for your friends …', 'Letar efter dina kompisar …']) : L(['No friends yet. Share your code, then race each other\'s ghost balls on today\'s hole.', 'Inga kompisar än. Dela din kod, och tävla sedan mot varandras spökbollar på dagens hål.']), r.x + 6, y + 8, r.w - 12, { color: PAL.wd3, align: 'c' }); return; }
+  const rowH = 32, off = scroll(c, 'friends', r.x, y, r.w, r.y + r.h - y, list.length * rowH);
+  list.forEach((f, i) => {
+    const yy = y + i * rowH - off;
+    panel(c, r.x, yy, r.w - 4, rowH - 3, 'birch');
+    rect(c, r.x + 5, yy + 11, 6, 6, PAL.for0); rect(c, r.x + 6, yy + 12, 4, 4, f.inne ? PAL.gr3 : PAL.cr3);
+    text(c, f.namn || '?', r.x + 16, yy + 5, { color: PAL.for1 });
+    text(c, (f.streak ? L(['{0} days in a row', '{0} dagar i rad'], f.streak) : '') + (f.inne ? (f.streak ? ' · ' : '') + L(['playing now', 'spelar nu']) : ''), r.x + 16, yy + 16, { color: PAL.wd3 });
+    if (f.idag) {
+      text(c, L(['{0} strokes', '{0} slag'], f.idag.slag ?? '?'), r.x + r.w - 62, yy + 5, { align: 'r', color: PAL.gr0 });
+      if (f.idag.spok) button(c, r.x + r.w - 58, yy + 5, 50, 18, L(['Race', 'Tävla']), () => { G.close(); playDaily({ name: f.namn || '?', shots: strToShots(f.idag.spok) }); G.st8('spoklopp'); }, { kind: 'gold', icon: 'ghost' });
+    } else text(c, L(['not yet today', 'inte än i dag']), r.x + r.w - 10, yy + 11, { align: 'r', color: PAL.cr4 });
+  });
+  endScroll(c);
+};
+
+// ---------- veckoturneringen ----------
+let cup = { data: null, prev: null, t: -99, busy: false };
+M.cup = (c) => {
+  const r = modal(c, 240, 340, L(['Weekly cup', 'Veckoturneringen']), G.close);
+  if (G.t - cup.t > 30 && !cup.busy) {
+    cup.t = G.t; cup.busy = true;
+    const prevWeek = weekOf(addDays(today(), -7));
+    Promise.all([vanner.liga?.(weekOf(today())), vanner.liga?.(prevWeek)]).then(([a, b]) => {
+      cup.data = a; cup.prev = b; cup.busy = false;
+      if (b?.plats && !S.cupSeen[prevWeek]) { S.cupSeen[prevWeek] = b.plats; const n = CUP_PRIZE(b.plats); S.cones += n; persist(); play('trofe'); G.show('reward', { icon: 'trophy', title: L(['Last week: place {0}', 'Förra veckan: plats {0}'], b.plats), body: L(['Your prize: {0} pinecones.', 'Ditt pris: {0} kottar.'], n), happy: b.plats <= 3 ? 'cup' : null }); }
+    }).catch(() => { cup.busy = false; });
+  }
+  let y = r.y;
+  y += para(c, L(['Every daily hole gives cup points: hole in one 6, birdie 4, par 3, bogey 2. A new cup starts each Monday in leagues of 30.', 'Varje dagens hål ger poäng: hole in one 6, birdie 4, par 3, bogey 2. En ny turnering börjar varje måndag i ligor om 30.']), r.x + 2, y, r.w - 4, { color: PAL.for1 }) * LINE + 2;
+  const d = cup.data;
+  if (d?.slut) { const left = Math.max(0, d.slut - Date.now()), dd = Math.floor(left / 864e5), hh = Math.floor(left / 3600e3) % 24; text(c, L(['Ends in {0} d {1} h', 'Slutar om {0} d {1} h'], dd, hh), r.x + r.w / 2, y, { align: 'c', color: PAL.rd2 }); y += 12; }
+  // Säsongskortet erbjuds här efter den första veckoturneringen
+  if (Object.keys(S.cupSeen).length && !season()) { button(c, r.x, y, r.w, 20, L(PTEXT.sasong.name) + ' · ' + priceText('sasong'), () => { G.modal = 'shop'; G.mdata = { mark: 'sasong', pitch: L(['Play every old daily hole to practise for the cup.', 'Spela alla gamla dagens hål och öva inför turneringen.']) }; }, { kind: 'gold', icon: 'calendar' }); y += 24; }
+  const rows = d?.rader || [];
+  if (!rows.length) { para(c, cup.busy ? L(['Fetching the league …', 'Hämtar ligan …']) : d === null && !cup.busy ? L(['No connection to the league right now.', 'Ingen kontakt med ligan just nu.']) : L(['Play today\'s hole to join this week\'s league!', 'Spela dagens hål för att gå med i veckans liga!']), r.x + 4, y + 10, r.w - 8, { color: PAL.wd3, align: 'c' }); if (!S.daily[today()]) button(c, r.x + 30, y + 44, r.w - 60, 22, L(['Today\'s hole', 'Dagens hål']), () => { G.close(); playDaily(); }, { kind: 'gold', icon: 'sun' }); return; }
+  const rowH = 18, off = scroll(c, 'cup', r.x, y, r.w, r.y + r.h - y, rows.length * rowH);
+  rows.forEach((q, i) => {
+    const yy = y + i * rowH - off;
+    if (q.jag) rect(c, r.x, yy, r.w - 4, rowH - 2, PAL.au0);
+    const col = i < 3 ? [PAL.au2, PAL.st2, PAL.wd1][i] : PAL.for1;
+    text(c, String(i + 1), r.x + 10, yy + 4, { align: 'c', color: col });
+    if (i < 3) icon(c, 'trophy', r.x + 16, yy - 1);
+    text(c, q.namn || '?', r.x + 34, yy + 4, { color: PAL.for1 });
+    text(c, L(['{0} p · {1} d', '{0} p · {1} d'], q.poang, q.dagar), r.x + r.w - 10, yy + 4, { align: 'r', color: PAL.wd3 });
+  });
+  endScroll(c);
+};
+
+// ---------- inställningar ----------
+function toggle(c, x, y, w, label, on, fn, ic) {
+  icon(c, ic, x, y + 2);
+  text(c, label, x + 20, y + 7, { color: PAL.for1 });
+  const bx = x + w - 30;
+  hit(x, y, w, 20, fn);
+  rect(c, bx, y + 4, 30, 13, PAL.wd4); rect(c, bx + 1, y + 5, 28, 11, on ? PAL.gr2 : PAL.cr3);
+  rect(c, bx + (on ? 17 : 1), y + 5, 12, 11, PAL.wd4); rect(c, bx + (on ? 18 : 2), y + 6, 10, 9, PAL.cr0);
+}
+M.settings = (c) => {
+  const r = modal(c, 232, 374, L(['Settings', 'Inställningar']), G.close);
+  let y = r.y;
+  toggle(c, r.x + 2, y, r.w - 4, L(['Music', 'Musik']), musicOn(), () => setMusic(!musicOn()), musicOn() ? 'music' : 'music_off'); y += 22;
+  toggle(c, r.x + 2, y, r.w - 4, L(['Sound', 'Ljud']), soundOn(), () => setSfx(!soundOn()), soundOn() ? 'sound' : 'sound_off'); y += 22;
+  toggle(c, r.x + 2, y, r.w - 4, L(['Reminders', 'Påminnelser']), notisOn(), () => setNotis(!notisOn()), notisOn() ? 'bell' : 'bell_off'); y += 22;
+  toggle(c, r.x + 2, y, r.w - 4, 'Svenska', LANG === 'sv', () => setLang(LANG === 'sv' ? 'en' : 'sv'), 'info'); y += 26;
+  const b = (label, ic, fn, kind = 'cream') => { button(c, r.x, y, r.w, 21, label, fn, { kind, icon: ic }); y += 24; };
+  b(L(['Show the guide again', 'Visa guiden igen']), 'guide', () => { G.close(); G.guideRestart(); });
+  b(L(['More games from 8bitcat', 'Fler spel från 8bitcat']), 'more', () => { G.modal = 'more'; G.st8('fler_spel'); }, 'green');
+  b(L(['Restore purchases', 'Återställ köp']), 'restore', doRestore);
+  b(L(['Rate the game', 'Betygsätt spelet']), 'rate', () => openUrl(`https://apps.apple.com/app/id${APP_STORE_ID}?action=write-review`));
+  b(L(['Reset my code', 'Nollställ min kod']), 'friends', async () => {
+    if (G.resetAsk !== Math.floor(G.t / 8)) { G.resetAsk = Math.floor(G.t / 8); say1(L(['Tap again to erase your code and friends from the server.', 'Tryck igen för att radera din kod och dina vänner från servern.'])); return; }
+    const q = await vanner.nollstall(); G.resetAsk = null;
+    say1(q.ok ? L(['Erased. You have a new code.', 'Raderat. Du har fått en ny kod.']) : L(['Could not reach the server. Try again later.', 'Kunde inte nå servern. Försök igen senare.']), q.ok ? 'good' : 'bad');
+  });
+  b(L(['Privacy', 'Integritet']), 'info', () => openUrl(WEB + 'privacy.html'));
+  b(L(['Support', 'Support']), 'info', () => openUrl(WEB + 'support.html'));
+  text(c, '8bitcat', r.x + r.w / 2, r.y + r.h - 23, { align: 'c', color: PAL.cr4 });
+  text(c, `Puttering Pines ${VERSION}${G.appinfo ? ' · ' + G.appinfo : ''}`, r.x + r.w / 2, r.y + r.h - 12, { align: 'c', color: PAL.cr4 });
+};
+
+const moreIcons = {};
+function moreIcon(id) { if (!(id in moreIcons)) { const i = new Image(); moreIcons[id] = null; i.onload = () => { moreIcons[id] = i; }; i.src = `img/more/${id}.jpg`; } return moreIcons[id]; }
+M.more = (c) => {
+  const r = modal(c, 236, 330, L(['More games', 'Fler spel']), G.close);
+  const list = MORE.filter((g) => g.id !== APP_STORE_ID && (!g.bara || g.bara === LANG));
+  const y0 = r.y + para(c, L(['Other games and apps from 8bitcat. A tap opens the App Store.', 'Andra spel och appar från 8bitcat. Ett tryck öppnar App Store.']), r.x + 2, r.y, r.w - 4, { color: PAL.wd3 }) * LINE + 3;
+  const rowH = 38, off = scroll(c, 'more', r.x, y0, r.w, r.y + r.h - y0, list.length * rowH);
+  list.forEach((g, i) => {
+    const yy = y0 + i * rowH - off;
+    if (yy < y0 - rowH || yy > r.y + r.h) return;
+    panel(c, r.x, yy, r.w - 4, rowH - 3, 'birch');
+    const im = moreIcon(g.id);
+    rect(c, r.x + 3, yy + 2, 30, 30, PAL.wd4);
+    if (im) { c.save(); c.imageSmoothingEnabled = true; c.drawImage(im, r.x + 4, yy + 3, 28, 28); c.restore(); }
+    para(c, g[LANG] || g.en || g.sv, r.x + 38, yy + 6, r.w - 64, { color: PAL.for1 });
+    icon(c, 'play', r.x + r.w - 24, yy + 9);
+    hit(r.x, yy, r.w - 4, rowH - 3, () => { G.st8('fler_spel_tryck'); openUrl(`https://apps.apple.com/app/id${g.id}?pt=129555837&ct=putteringpines-flerspel&mt=8`); });
+  });
+  endScroll(c);
+};
+
+// spelets egen ruta före Apples fråga om notiser (efter första sänkta hålet)
+M.notis = (c) => {
+  const r = modal(c, 214, 168, L(['A hole a day', 'Ett hål om dagen']), null);
+  drawScaled(c, Math.floor(G.t * 2) % 2 ? SPR.mossaHopp() : SPR.mossa(), r.x, r.y, 3);
+  para(c, L(['Nicely putted! A new hole opens every day. Shall the moss folk let you know?', 'Snyggt slag! Ett nytt hål öppnar varje dag. Ska mossfolket säga till?']), r.x + 52, r.y + 2, r.w - 54, { color: PAL.for1 });
+  para(c, L(['At most one reminder a day. You can turn it off in the settings.', 'Högst en påminnelse om dagen. Du kan stänga av det i inställningarna.']), r.x + 2, r.y + 72, r.w - 4, { color: PAL.wd3, align: 'c' });
+  button(c, r.x, r.y + r.h - 48, r.w, 24, L(['Yes, remind me', 'Ja, påminn mig']), () => { G.close(); askOnce(); }, { kind: 'gold', icon: 'bell' });
+  button(c, r.x + 30, r.y + r.h - 20, r.w - 60, 18, L(['Not now', 'Inte nu']), () => { declineAsk(); G.close(); }, { kind: 'cream' });
+};
+export { BALLS };

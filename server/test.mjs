@@ -1,14 +1,15 @@
-// Test av alla vägar mot den driftsatta servern (putteringpines.8bitcat.io) eller en lokal (QM_SERVER=http://127.0.0.1:8787
+// Test av alla vägar mot den driftsatta servern (putteringpines.8bitcat.io) eller en lokal (PINES_SERVER=http://127.0.0.1:8787
 // med `npx wrangler dev`). Skapar låtsasinstallationer, provar kontraktet och städar bort dem med /bort.
 // Kompispushen torrkörs (inget skickas); en riktig push går till en påhittad pushkod, och Apple ska svara
 // BadDeviceToken (= nyckeln och JWT:n godtas, koden är okänd).
-// Testnyckeln läses ur C:/Users/palss/.secrets/pines-test.txt (eller QM_TEST_NYCKEL) och skrivs aldrig ut.
+// Veckoligan provas i innevarande vecka; testinstallationerna tas bort efteråt och lämnar inga luckor i grupperna.
+// Testnyckeln läses ur C:/Users/palss/.secrets/pines-test.txt (eller PINES_TEST_NYCKEL) och skrivs aldrig ut.
 //   node server/test.mjs
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
-const URL_ = process.env.QM_SERVER || 'https://putteringpines.8bitcat.io';
-const nyckel = process.env.QM_TEST_NYCKEL || fs.readFileSync('C:/Users/palss/.secrets/pines-test.txt', 'utf8').trim();
+const URL_ = process.env.PINES_SERVER || 'https://putteringpines.8bitcat.io';
+const nyckel = process.env.PINES_TEST_NYCKEL || fs.readFileSync('C:/Users/palss/.secrets/pines-test.txt', 'utf8').trim();
 const post = async (p, body) => { const r = await fetch(URL_ + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, ...(await r.json().catch(() => ({}))) }; };
 const get = async (p) => { const r = await fetch(URL_ + p); return { status: r.status, ...(await r.json().catch(() => ({}))) }; };
 let fel = 0;
@@ -19,6 +20,13 @@ const nu = Date.now(), utcH = new Date(nu).getUTCHours(), idag = new Date(nu).to
 const TZ_DAG = (utcH - 12) * 60;                       // klockan är 12 hos mottagaren
 const TZ_NATT = (utcH - (utcH >= 11 ? 23 : 2)) * 60;    // klockan är 23 eller 02 hos mottagaren
 const tok = () => crypto.randomBytes(32).toString('hex');
+const igar = new Date(nu - DAG).toISOString().slice(0, 10);
+function isoVecka(dag) {
+  const d = Date.parse(dag + 'T00:00:00Z'), tor = d + (3 - (new Date(d).getUTCDay() + 6) % 7) * DAG, ar = new Date(tor).getUTCFullYear();
+  return `${ar}-W${String(Math.floor((tor - Date.UTC(ar, 0, 1)) / DAG / 7) + 1).padStart(2, '0')}`;
+}
+const VECKA = isoVecka(idag), SPOK = '1200,830;450,310;0,95';
+const liga = (x, v = VECKA) => get(`/liga?id=${x.id}${v ? `&vecka=${v}` : ''}`);
 const alla = [];
 const ny = async (namn, sprak, tz, token) => {
   const id = crypto.randomUUID(); alla.push(id);
@@ -29,7 +37,7 @@ const ny = async (namn, sprak, tz, token) => {
 try {
   // ---- grunden ----
   const rot = await fetch(URL_ + '/');
-  check(rot.status === 200 && (await rot.text()).includes('Pines'), 'GET / svarar 200 med en rad text');
+  check(rot.status === 200 && (await rot.text()).includes('Puttering Pines'), 'GET / svarar 200 med en rad text');
   const A = await ny('Foggy Owl', 'sv', TZ_DAG, tok());
   const B = await ny('Amber Fox', 'en', TZ_DAG, tok());
   const C = await ny('Quiet Heron', 'en', TZ_NATT, tok());
@@ -64,32 +72,73 @@ try {
   const ok0 = await get(`/vanner?id=${crypto.randomUUID()}`);
   check(ok0.kod === null && Array.isArray(ok0.vanner) && ok0.vanner.length === 0, 'GET /vanner med okänt id: tom lista');
 
-  // ---- dagens fall + kompispush (torrkörd) ----
-  check((await post('/dag', { id: A.id, dag: '2020-01-01', stjarnor: 3, tips: 0, ledtradar: 4 })).fel === 'dag', "/dag med fel datum → fel:'dag'");
-  const d1 = await post('/dag', { id: A.id, dag: idag, stjarnor: 3, tips: 2, ledtradar: 7, streak: 5, rang: 2, nyckel, torr: true });
+  // ---- dagens hål + kompispush (torrkörd) ----
+  check((await post('/dag', { id: A.id, dag: '2020-01-01', slag: 3, par: 3, poang: 5 })).fel === 'dag', "/dag med fel datum → fel:'dag'");
+  check((await post('/dag', { id: A.id, dag: idag, stjarnor: 3, tips: 0 })).fel === 'slag', "/dag utan slag → fel:'slag'");
+  const d1 = await post('/dag', { id: A.id, dag: idag, slag: 3, par: 3, poang: 5, spok: SPOK, streak: 5, rang: 2, stjarnor: 3, tips: 1, nyckel, torr: true });
   const till = (d1.push || []).map((x) => x.kod);
-  check(d1.ok && till.includes(B.kod), 'A löser dagens fall: B (vaken, har pushkod, olöst) får push');
+  check(d1.ok && till.includes(B.kod), 'A spelar dagens hål: B (vaken, har pushkod, inte spelat) får push');
   check(!till.includes(C.kod), 'C får ingen push (tysta timmar 22–08 hos C)');
   check(!till.includes(D.kod), 'D får ingen push (ingen pushkod)');
-  const tB = (d1.push || []).find((x) => x.kod === B.kod)?.text;
-  check(tB === "Foggy Owl solved today's case with 2 hints. Can you beat that?", `engelsk text till B: «${tB}»`);
+  const pB = (d1.push || []).find((x) => x.kod === B.kod);
+  check(pB?.typ === 'van' && pB?.text === "Foggy Owl played today's hole in 3. Can you beat it?", `engelsk text till B: «${pB?.text}» (${pB?.typ})`);
   const bl2 = await get(`/vanner?id=${B.id}&dag=${idag}`);
   const a2 = bl2.vanner.find((x) => x.kod === A.kod);
-  check(a2 && a2.idag && a2.idag.stjarnor === 3 && a2.idag.tips === 2 && a2.idag.ledtradar === 7 && a2.idag.t > 0 && a2.streak === 5 && a2.rang === 2, 'B ser A:s resultat i dag (stjärnor, tips, ledtrådar, t) + streak och rang');
-  const d2 = await post('/dag', { id: A.id, dag: idag, stjarnor: 1, tips: 9, ledtradar: 1, nyckel, torr: true });
+  check(a2 && a2.idag && a2.idag.slag === 3 && a2.idag.par === 3 && a2.idag.poang === 5 && a2.idag.spok === SPOK && a2.idag.t > 0 && a2.streak === 5 && a2.rang === 2,
+    'B ser A:s resultat i dag (slag, par, poäng, spökboll, t) + streak och rang');
+  const d2 = await post('/dag', { id: A.id, dag: idag, slag: 1, par: 3, poang: 9, spok: '1,1', nyckel, torr: true });
   check(d2.ok && d2.push.length === 0, '/dag en gång till samma dag: ingen ny push');
-  check((await get(`/vanner?id=${B.id}&dag=${idag}`)).vanner.find((x) => x.kod === A.kod).idag.tips === 2, '… och första resultatet står kvar');
-  const d3 = await post('/dag', { id: E.id, dag: idag, stjarnor: 2, tips: 1, ledtradar: 3, nyckel, torr: true });
-  check(d3.ok && d3.push.length === 0, 'E löser också: B får ingen andra kompispush samma dag');
-  const d4 = await post('/dag', { id: B.id, dag: idag, stjarnor: 3, tips: 0, ledtradar: 5, nyckel, torr: true });
-  check(d4.ok && d4.push.length === 0, 'B löser: A och E har redan löst → ingen push');
-  // svensk text: F (sv) är kompis med G som löser
+  check((await get(`/vanner?id=${B.id}&dag=${idag}`)).vanner.find((x) => x.kod === A.kod).idag.slag === 3, '… och första resultatet står kvar');
+  const d3 = await post('/dag', { id: E.id, dag: idag, slag: 99, par: 1, poang: 50, spok: 'drop table', nyckel, torr: true });
+  check(d3.ok && d3.push.length === 0, 'E spelar också: B får ingen andra kompispush samma dag');
+  const e3 = (await get(`/vanner?id=${B.id}&dag=${idag}`)).vanner.find((x) => x.kod === E.kod)?.idag;
+  check(e3 && e3.slag === 20 && e3.par === 2 && e3.poang === 9 && e3.spok === null, `värdena kläms och en trasig spökboll sparas som null (${JSON.stringify(e3)})`);
+  const d4 = await post('/dag', { id: B.id, dag: idag, slag: 2, par: 3, poang: 7, spok: SPOK, nyckel, torr: true });
+  const pA = d4.push?.find((x) => x.kod === A.kod), pE = d4.push?.find((x) => x.kod === E.kod);
+  check(d4.ok && d4.push.length === 2 && pA?.typ === 'slagen' && pE?.typ === 'slagen', 'B spelar på 2: A (3) och E (20) är slagna och får push');
+  check(pA?.text === 'Amber Fox slog ditt resultat på dagens hål – tävla mot spökbollen!', `svensk «slagen»-text till A: «${pA?.text}»`);
+  // F (sv) och G (en) är kompisar och har pushkod båda två
   const F = await ny('Misty Wren', 'sv', TZ_DAG, tok());
-  const G = await ny('Copper Hare', 'en', TZ_DAG);
+  const G = await ny('Copper Hare', 'en', TZ_DAG, tok());
   await post('/van', { id: G.id, kod: F.kod });
-  const d5 = await post('/dag', { id: G.id, dag: idag, stjarnor: 3, tips: 1, ledtradar: 2, nyckel, torr: true });
-  check(d5.push?.[0]?.text === 'Copper Hare löste dagens fall med 1 tips. Klarar du det?', `svensk text till F: «${d5.push?.[0]?.text}»`);
-  check((await post('/dag', { id: G.id, dag: idag, stjarnor: 3, tips: 1, ledtradar: 2 })).ok, '/dag utan testnyckel svarar { ok }');
+  const d5 = await post('/dag', { id: G.id, dag: idag, slag: 4, par: 3, poang: 3, nyckel, torr: true });
+  check(d5.push?.[0]?.text === 'Copper Hare klarade dagens hål på 4 slag. Slår du det?', `svensk text till F: «${d5.push?.[0]?.text}»`);
+  const d6 = await post('/dag', { id: F.id, dag: idag, slag: 5, par: 3, poang: 2, nyckel, torr: true });
+  check(d6.ok && d6.push.length === 0, 'F spelar på 5: G (4) är inte slagen → ingen push');
+  const d7 = await post('/dag', { id: F.id, dag: idag, slag: 5, par: 3, poang: 2 });
+  check(d7.ok === true, '/dag utan testnyckel svarar { ok }');
+  // smeknamn saknas → «Ranger»
+  const R = { id: crypto.randomUUID() }; alla.push(R.id);
+  await post('/reg', { id: R.id, sprak: 'en', tz: 0 });
+  await post('/van', { id: R.id, kod: G.kod });
+  check((await get(`/vanner?id=${G.id}`)).vanner.some((x) => x.namn === 'Ranger'), 'smeknamn saknas → «Ranger»');
+
+  // ---- veckoturneringen ----
+  const la = await liga(A);
+  const ra = la.rader?.find((x) => x.jag);
+  check(la.vecka === VECKA && Number.isInteger(la.grupp) && la.plats >= 1 && ra?.kod === A.kod && ra.namn === 'Foggy Owl' && ra.poang === 5 && ra.dagar === 1,
+    `GET /liga: A är med i ${la.vecka} grupp ${la.grupp}, plats ${la.plats}, 5 poäng på 1 dag (första resultatet räknas)`);
+  const sl = new Date(la.slut);
+  check(sl.getUTCDay() === 0 && sl.getUTCHours() === 20 && sl.getUTCMinutes() === 0 && isoVecka(sl.toISOString().slice(0, 10)) === VECKA, `slut = söndag 20:00 UTC (${sl.toISOString()})`);
+  check(la.rader.every((x, i, l) => i === 0 || l[i - 1].poang > x.poang || (l[i - 1].poang === x.poang && l[i - 1].dagar >= x.dagar)), 'raderna är sorterade på poäng och sedan dagar');
+  check(la.rader.every((x) => Object.keys(x).sort().join() === 'dagar,jag,kod,namn,poang'), 'raderna visar kod, namn, poäng, dagar, jag (inget id)');
+  // ett köat resultat från i går räknas (om i går är samma vecka), annars är förra veckan stängd
+  await post('/dag', { id: A.id, dag: igar, slag: 2, par: 3, poang: 3, nyckel, torr: true });
+  if (isoVecka(igar) === VECKA) {
+    const r2 = (await liga(A)).rader.find((x) => x.jag);
+    check(r2.poang === 8 && r2.dagar === 2, `i går räknas också: ${r2.poang} poäng på ${r2.dagar} dagar`);
+  } else {
+    const lf = await liga(A, isoVecka(igar));
+    check(lf.vecka === isoVecka(igar) && lf.grupp === null && lf.plats === null, `förra veckan (${lf.vecka}) är stängd efter söndag 20:00: inget resultat räknas`);
+  }
+  const lfg = await liga(A, isoVecka(new Date(nu - 14 * DAG).toISOString().slice(0, 10)));
+  check(lfg.grupp === null && lfg.rader.length === 0 && lfg.plats === null && lfg.slut < nu, 'en vecka utan spel: grupp null, tomma rader, plats null, slut');
+  const ld = await liga(D, '');
+  check(/^\d{4}-W\d{2}$/.test(ld.vecka || '') && ld.grupp === null && ld.rader.length === 0 && ld.plats === null && ld.slut > 0, `utan vecka: innevarande vecka i spelarens tidszon (${ld.vecka}); D har inte spelat → tom`);
+  check((await get(`/liga?id=${A.id}&vecka=2026-51`)).status === 400 && (await get(`/liga?id=${A.id}&vecka=2025-W53`)).status === 400, 'trasig vecka → 400');
+  const lo = await get(`/liga?id=${crypto.randomUUID()}`);
+  check(lo.fel === 'id' && lo.grupp === null && Array.isArray(lo.rader), "okänt id → fel:'id' och tom tabell");
+  check((await get('/liga?id=kort')).status === 400, 'GET /liga med trasigt id nekas');
 
   // ---- ta bort en kompis ----
   check((await post('/van/bort', { id: A.id, kod: B.kod })).ok, '/van/bort svarar ok');
@@ -102,6 +151,14 @@ try {
   for (const x of manga) sista = await post('/van', { id: x.id, kod: M.kod });
   check(sista.ok === false && sista.fel === 'full' && (await get(`/vanner?id=${M.id}`)).vanner.length === 30, "den 31:a kompisen nekas (fel:'full'), listan har 30");
 
+  // ---- ligor om 30: 32 nya spelare i tur och ordning ----
+  for (const x of [M, ...manga]) await post('/dag', { id: x.id, dag: idag, slag: 4, par: 3, poang: 1, nyckel, torr: true });
+  const lg = await Promise.all([M, ...manga].map((x) => liga(x)));
+  const grupper = lg.map((x) => x.grupp), storst = Math.max(...grupper);
+  check(lg.every((x) => x.rader.length <= 30 && x.rader.some((r) => r.jag) && x.plats >= 1), 'ingen grupp har fler än 30, och var och en hittar sig själv');
+  check(grupper.every((g, i) => i === 0 || g >= grupper[i - 1]) && new Set(grupper).size >= 2, `grupperna fylls i tur och ordning (${[...new Set(grupper)].join(', ')})`);
+  check(lg.filter((x) => x.grupp < storst).every((x) => x.rader.length === 30), 'alla grupper utom den sista är fulla (30)');
+
   // ---- kom tillbaka-push (torrkörning av cronens plan, bara testkoderna) ----
   // F (pushkod, klockan 12 hos F nu) hörs inte av. Planen provas vid 17:30 hos F efter 3, 7 och 10 dagar.
   const kl1730 = (dagar) => { const t = new Date(nu + dagar * DAG); t.setUTCHours(0, 30, 0, 0); return t.getTime() + ((17 + TZ_DAG / 60 + 24) % 24) * H + DAG; };
@@ -110,10 +167,10 @@ try {
   check((await plan(nu + H)).length === 0, 'nyss sedd: ingen kom tillbaka-push');
   check((await plan(kl1730(3) + 5 * H)).length === 0, 'efter 3 dagar men 22:30 hos mottagaren: ingen push');
   const p3 = await plan(kl1730(3));
-  check(p3.length === 1 && p3[0].kod === F.kod && p3[0].steg === 1 && p3[0].text.includes('Bläckhornet'), `efter 3 dagar, 17:30: en push till F på svenska («${p3[0]?.text}»)`);
+  check(p3.length === 1 && p3[0].kod === F.kod && p3[0].steg === 1 && p3[0].text === 'Mossfolket har ett nytt hål redo åt dig.', `efter 3 dagar, 17:30: en push till F på svenska («${p3[0]?.text}»)`);
   check((await plan(kl1730(4))).length === 0, 'dagen efter: ingen ny push');
   const p7 = await plan(kl1730(7));
-  check(p7.length === 1 && p7[0].kod === F.kod && p7[0].steg === 2, 'efter 7 dagar: den andra (sista) pushen');
+  check(p7.length === 1 && p7[0].kod === F.kod && p7[0].steg === 2 && p7[0].text.includes('tallarna'), `efter 7 dagar: den andra (sista) pushen («${p7[0]?.text}»)`);
   check((await plan(kl1730(11))).length === 0 && (await plan(kl1730(20))).length === 0, 'sedan tyst (dag 11 och dag 20)');
   check((await post('/test/tillbaka', { nyckel: 'fel', nu, koder })).status === 403, 'fel testnyckel nekas');
   await post('/reg', { id: F.id });
@@ -126,7 +183,8 @@ try {
 
   // ---- landningssidan och CORS ----
   const ls = await fetch(`${URL_}/v/${A.kod}`), html = await ls.text();
-  check(ls.status === 200 && html.includes(`putteringpines://v/${A.kod}`) && html.includes('Open Puttering Pines') && html.includes('https://apps.apple.com/app/id6846880556'), 'GET /v/<kod>: landningssida med knappen och App Store-länken');
+  check(ls.status === 200 && html.includes(`putteringpines://v/${A.kod}`) && html.includes('Open Puttering Pines') && html.includes('https://apps.apple.com/app/id6846880556') && html.includes('Play Puttering Pines with me') && html.includes('#1b2a1f'),
+    'GET /v/<kod>: landningssida (skogsfärger) med knappen och App Store-länken');
   check((await fetch(`${URL_}/v/abc`)).status === 404, 'GET /v/<trasig kod> → 404');
   const o1 = await fetch(URL_ + '/reg', { method: 'OPTIONS', headers: { origin: 'capacitor://localhost', 'access-control-request-method': 'POST' } });
   check(o1.headers.get('access-control-allow-origin') === 'capacitor://localhost', 'CORS: capacitor://localhost släpps in');
@@ -141,6 +199,7 @@ try {
 const st = await Promise.all(alla.map((id) => post('/bort', { id })));
 check(st.every((r) => r.ok), `städat: ${alla.length} låtsasinstallationer borttagna`);
 const kvar = await Promise.all(alla.slice(0, 5).map((id) => get(`/vanner?id=${id}`)));
-check(kvar.every((r) => r.kod === null), '… och de finns inte kvar');
+const kvarL = await Promise.all(alla.slice(0, 5).map((id) => get(`/liga?id=${id}&vecka=${VECKA}`)));
+check(kvar.every((r) => r.kod === null) && kvarL.every((r) => r.fel === 'id' && r.grupp === null), '… och de finns inte kvar (inte heller i ligan)');
 console.log(fel ? `SERVERTEST UNDERKÄNT (${fel})` : 'SERVERTEST GODKÄNT');
 process.exit(fel ? 1 : 0);

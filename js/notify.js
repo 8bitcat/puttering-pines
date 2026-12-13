@@ -2,8 +2,8 @@
 // - Lokalt, schemalagt när appen går i bakgrunden: «det knackar på dörren» nästa dag vid den tid man brukar spela
 //   (texterna roterar), en räddning för sviten på kvällen, och en sista efter 3 och 7 dagar. Högst 2 per dag,
 //   aldrig 21–08, och ingenting efter 14 dagar utan appen.
-// - Frågan ställs efter första lösta fallet: först spelets egen ruta (screens.js «notis»), sedan Apples.
-// - Pushkoden går till servern via vanner.reg({ token }) – servern skickar «din kompis löste dagens fall».
+// - Frågan ställs efter första sänkta hålet: först spelets egen ruta (screens.js «notis»), sedan Apples.
+// - Pushkoden går till servern via vanner.reg({ token }) – servern skickar «din kompis har spelat dagens hål».
 import { L, LANG } from './i18n.js';
 import { S, streakNow, today } from './state.js';
 import { vanner } from './vanner.js';
@@ -22,18 +22,16 @@ const N = read();
 const persistN = () => { try { localStorage.setItem(KEY, JSON.stringify(N)); } catch { /* ok */ } };
 
 export const KNOCKS = [
-  ['There\'s a knock at the door. Today\'s case is waiting at the Inkhorn.', 'Det knackar på dörren. Dagens fall väntar på Bläckhornet.'],
-  ['Something has gone missing in Quillmoor. Again. You are needed.', 'Något har försvunnit i Quillmoor. Igen. Du behövs.'],
-  ['Three suspects, five clues, one porter. A new case is in.', 'Tre misstänkta, fem ledtrådar, en portier. Ett nytt fall har kommit in.'],
-  ['Blot the cat is sitting on a clue and will not move. New case today.', 'Katten Blot sitter på en ledtråd och vägrar flytta sig. Nytt fall i dag.'],
-  ['The fog is in and so is a new case. Lantern lit?', 'Dimman har kommit, och ett nytt fall med den. Är lyktan tänd?'],
-  ['Hattie says someone is asking for you at the desk. It sounds urgent.', 'Hattie säger att någon frågar efter dig i receptionen. Det låter brådskande.'],
-  ['A new mystery, fresh as Dolly\'s morning loaves.', 'En ny gåta, färsk som Dollys morgonbröd.'],
-  ['Somebody in Quillmoor is not telling the truth. Find out who.', 'Någon i Quillmoor talar inte sanning. Ta reda på vem.'],
-  ['The town clock struck, and something vanished. Today\'s case is ready.', 'Stadsklockan slog, och något försvann. Dagens fall är klart.'],
-  ['Constable Rook is asleep. Luckily, Quillmoor has you.', 'Konstapel Rook sover. Som tur är har Quillmoor dig.'],
-  ['A small crime, a big fuss. Come and sort it out.', 'Ett litet brott, ett stort ståhej. Kom och red ut det.'],
-  ['Your magnifying glass is gathering dust. A case has come in.', 'Ditt förstoringsglas samlar damm. Ett fall har kommit in.'],
+  ['A new hole has grown in the forest overnight. Today\'s hole is ready!', 'Ett nytt hål har vuxit fram i skogen i natt. Dagens hål är klart!'],
+  ['The moss folk raked the greens. Come and putt!', 'Mossfolket har krattat gräset. Kom och putta!'],
+  ['A squirrel hid your ball. Find it on today\'s hole.', 'En ekorre har gömt din boll. Hitta den på dagens hål.'],
+  ['Your friends\' ghost balls are waiting on today\'s hole.', 'Vännernas spökbollar väntar på dagens hål.'],
+  ['The flag is up and the pines are whispering. One quick hole?', 'Flaggan är uppe och granarna viskar. Ett snabbt hål?'],
+  ['A fresh hole, the same for everyone. Can you make par?', 'Ett nytt hål, samma för alla. Klarar du par?'],
+  ['The ranger\'s lantern is lit. The park misses you.', 'Banvaktens lykta är tänd. Parken saknar dig.'],
+  ['Pinecones are falling. Collect some on today\'s hole.', 'Kottarna faller. Plocka några på dagens hål.'],
+  ['The moss folk cheer loudest for a birdie. Show them one!', 'Mossfolket jublar mest för en birdie. Visa dem en!'],
+  ['This week\'s cup is on. Every daily hole counts.', 'Veckans turnering pågår. Varje dagens hål räknas.'],
 ];
 function allowed(ms) { const d = new Date(ms); if (d.getHours() >= 21) { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } else if (d.getHours() < 8) d.setHours(9, 0, 0, 0); return d.getTime(); }
 const at = (daysAhead, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + daysAhead); d.setHours(h, m, 0, 0); return d.getTime(); };
@@ -42,10 +40,10 @@ const at = (daysAhead, h, m = 0) => { const d = new Date(); d.setDate(d.getDate(
 export function plan(now = Date.now()) {
   const out = [], solved = !!S.daily[today()], sn = streakNow(), h = Math.min(20, Math.max(9, N.hour | 0));
   const dayNo = Math.floor(now / DAY);
-  if (sn >= 2) out.push({ id: IDS.streak, prio: 0, t: at(solved ? 1 : 0, 20, 15), body: L(['Your streak of {0} days ends tonight. One quick case is enough.', 'Din svit på {0} dagar går ut i kväll. Ett snabbt fall räcker.'], sn) });
+  if (sn >= 2) out.push({ id: IDS.streak, prio: 0, t: at(solved ? 1 : 0, 20, 15), body: L(['Your streak of {0} days ends tonight. One quick hole is enough.', 'Din svit på {0} dagar går ut i kväll. Ett snabbt hål räcker.'], sn) });
   out.push({ id: IDS.knock, prio: 1, t: at(1, h, 5), body: L(KNOCKS[(dayNo + 1) % KNOCKS.length]) });
   out.push({ id: IDS.back3, prio: 2, t: at(3, h, 5), body: L(KNOCKS[(dayNo + 3) % KNOCKS.length]) });
-  out.push({ id: IDS.back7, prio: 2, t: at(7, h, 5), body: L(['The Inkhorn has kept your lantern lit. A week of cases is waiting.', 'Bläckhornet har hållit din lykta tänd. En vecka av fall väntar.']) });
+  out.push({ id: IDS.back7, prio: 2, t: at(7, h, 5), body: L(['The moss folk kept the greens trimmed for you. A week of holes is waiting.', 'Mossfolket har klippt gräset åt dig. En vecka av hål väntar.']) });
   for (const n of out) { n.t = allowed(n.t); n.title = 'Puttering Pines'; }
   const perDay = new Map(), keep = [];
   for (const n of out.sort((a, b) => a.prio - b.prio)) { const d = new Date(n.t).toDateString(), k = perDay.get(d) || 0; if (k < 2) { perDay.set(d, k + 1); keep.push(n); } }

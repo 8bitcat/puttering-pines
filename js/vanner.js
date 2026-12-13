@@ -1,4 +1,4 @@
-// Puttering Pines – kompisar och dagens resultat mot putteringpines.8bitcat.io (kontraktet: server/README.md).
+// Puttering Pines – kompisar, dagens hål och veckoturneringen mot putteringpines.8bitcat.io (kontraktet: server/README.md).
 // Inga beroenden utöver fetch och localStorage (nycklar med prefixet «pines.»). Ritar ingenting.
 // Varje anrop har 4 s tidsgräns och kastar aldrig: utan nät blir svaret null eller { ok:false, fel:'nat' },
 // och spelet fungerar som vanligt.
@@ -11,10 +11,17 @@
 //   await vanner.laggTill(kod)       → { ok:true, vanner } | { ok:false, fel:'kod'|'egen'|'full'|'id'|'nat' }
 //   await vanner.taBort(kod)         → { ok }
 //   await vanner.lista(dag?)         → { kod, vanner:[{ kod, namn, rang, streak, idag, inne }], t, cachad } | null
+//                                    idag = { slag, par, poang, spok, t } om kompisen spelat dagens hål, annars null
 //                                    (utan nät: senast hämtade listan med cachad:true, eller null om ingen finns)
 //   vanner.cachad()                  samma lista direkt ur localStorage, utan nätanrop (eller null)
-//   await vanner.rapportera({ dag, stjarnor, tips, ledtradar, streak, rang }) → { ok }
-//                                    (utan nät sparas resultatet och skickas vid nästa reg())
+//   await vanner.rapportera({ dag, slag, par, poang, spok, streak, rang }) → { ok }
+//                                    slag 1–20, par 2–6, poang 0–9 (turneringspoäng), spok = «vinkelMilli,kraftMilli;…»
+//                                    Första resultatet per dag gäller. (Utan nät sparas det och skickas vid nästa reg().)
+//   await vanner.liga(vecka?)        veckoturneringen (ligor om 30): → { vecka, grupp, slut, rader:[{ kod, namn, poang,
+//                                    dagar, jag }], plats, cachad } | null. Utan vecka = innevarande vecka i min tidszon.
+//                                    grupp/plats = null om jag inte spelat den veckan. slut = söndag 20:00 UTC (ms).
+//                                    (utan nät: senast hämtade svaret för samma vecka med cachad:true, eller null)
+//   vanner.vecka(dag?, bak?)         ISO-veckan «2026-W51» för ett datum (i dag om utelämnat), bak = veckor bakåt
 //   vanner.delaLank()                https://putteringpines.8bitcat.io/v/<kod>, eller null utan kod
 //   vanner.kodUrLank(text)           sex siffror ur «putteringpines://v/123456», en https-länk eller inskriven text, annars null
 export const SERVER = 'https://putteringpines.8bitcat.io';
@@ -39,6 +46,12 @@ const tidszon = () => { try { return Intl.DateTimeFormat().resolvedOptions().tim
 const sprakNu = () => { try { return String(navigator.language || 'en').toLowerCase().startsWith('sv') ? 'sv' : 'en'; } catch { return 'en'; } };
 const idagLokalt = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const siffror = (v) => String(v ?? '').replace(/\D/g, '');
+const VECKA_RE = /^\d{4}-W\d{2}$/;
+// ISO-vecka (samma räkning som servern): veckan hör till året där dess torsdag ligger
+function isoVecka(dag) {
+  const d = Date.parse(dag + 'T00:00:00Z'), tor = d + (3 - (new Date(d).getUTCDay() + 6) % 7) * 864e5, ar = new Date(tor).getUTCFullYear();
+  return `${ar}-W${String(Math.floor((tor - Date.UTC(ar, 0, 1)) / 864e5 / 7) + 1).padStart(2, '0')}`;
+}
 
 // ett anrop: svarets JSON, eller null om servern inte nåddes inom 4 s. Kastar aldrig.
 async function anrop(metod, vag, body) {
@@ -65,7 +78,7 @@ async function skickaVantande() {
   const v = lasJson('vantar');
   if (!v || !v.dag) return;
   const j = await anrop('POST', '/dag', { id: vanner.id(), ...v });
-  if (j && (j.ok || j.fel === 'dag')) ta('vantar');
+  if (j && (j.ok || j.fel === 'dag' || j.fel === 'slag')) ta('vantar');
 }
 
 export const vanner = {
@@ -108,7 +121,7 @@ export const vanner = {
       const j = await anrop('POST', '/bort', { id: this.id() });
       if (!j || !j.ok) return { ok: false, fel: 'nat' };
       const reg = lasJson('reg') || {};
-      for (const k of ['id', 'kod', 'vanner', 'vantar']) ta(k);
+      for (const k of ['id', 'kod', 'vanner', 'vantar', 'liga']) ta(k);
       skriv('reg', JSON.stringify(reg));
       const r = await this.reg();
       return { ok: true, kod: r?.kod || null };
@@ -142,7 +155,8 @@ export const vanner = {
 
   async rapportera(r) {
     try {
-      const v = { dag: String(r?.dag || idagLokalt()), stjarnor: +r?.stjarnor || 0, tips: +r?.tips || 0, ledtradar: +r?.ledtradar || 0 };
+      const v = { dag: String(r?.dag || idagLokalt()), slag: Math.round(+r?.slag), par: r?.par == null ? null : Math.round(+r.par), poang: Math.round(+r?.poang) || 0 };
+      if (typeof r?.spok === 'string' && /^[0-9,;]{1,400}$/.test(r.spok)) v.spok = r.spok;
       if (r?.streak != null) v.streak = r.streak;
       if (r?.rang != null) v.rang = r.rang;
       let j = await anrop('POST', '/dag', { id: this.id(), ...v });
@@ -152,6 +166,30 @@ export const vanner = {
       if (v0 && v0.dag <= v.dag) ta('vantar');
       return j.ok ? { ok: true } : { ok: false, fel: String(j.fel || 'dag') };
     } catch { return { ok: false, fel: 'nat' }; }
+  },
+
+  async liga(vecka) {
+    const v = VECKA_RE.test(vecka || '') ? vecka : '';
+    const cache = () => {
+      const c = lasJson('liga');
+      const j = c && c.veckor ? c.veckor[v || c.nu] : null;
+      return j ? { ...j, cachad: true } : null;
+    };
+    try {
+      const q = `/liga?id=${encodeURIComponent(this.id())}${v ? `&vecka=${v}` : ''}`;
+      let j = await anrop('GET', q);
+      if (j && j.fel === 'id' && (await this.reg())) j = await anrop('GET', q);
+      if (!j || j.fel || !VECKA_RE.test(j.vecka || '') || !Array.isArray(j.rader)) return cache();
+      // en post per vecka i «pines.liga», högst de tre senaste
+      const c = lasJson('liga') || {}, veckor = { ...(c.veckor || {}), [j.vecka]: j };
+      for (const k of Object.keys(veckor).sort().slice(0, -3)) delete veckor[k];
+      skriv('liga', JSON.stringify({ nu: v ? c.nu || j.vecka : j.vecka, veckor }));
+      return { ...j, cachad: false };
+    } catch { return cache(); }
+  },
+  vecka(dag, bak) {
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(dag || '') ? dag : idagLokalt();
+    return isoVecka(new Date(Date.parse(d + 'T00:00:00Z') - (+bak || 0) * 7 * 864e5).toISOString().slice(0, 10));
   },
 
   delaLank() { const k = this.kod(); return k ? `${SERVER}/v/${k}` : null; },

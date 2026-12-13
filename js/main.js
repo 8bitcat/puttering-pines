@@ -1,0 +1,129 @@
+// Puttering Pines – start och huvudloop.
+import { cv, ctx, V, resize, PAL, rect, drawScaled, SPR } from './gfx.js';
+import { text } from './font.js';
+import { initInput, begin, end } from './ui.js';
+import { G, drawToast, say1 } from './app.js';
+import { L } from './i18n.js';
+import { S, isNew, persist, markDay, rank, streakNow, today, owns, finishHole, holesIn, nextHole, addCones, bumpStreak, giftReady, bagOffer, doneIn, nextGoal } from './state.js';
+import { AREAS } from './data.js';
+import { drawPlay, leaveHole, restartHole, _play, _shoot } from './play.js';
+import { drawHome, drawMap, drawModal, playHole, playDaily, productName } from './screens.js';
+import { HOLES } from './holes.js';
+import { dailyHole } from './daily.js';
+import { starsFor, scoreName, cupPoints, MAX_STROKES } from './golf.js';
+import { unlock, music, ambience, play } from './sound.js';
+import { startShop } from './shop.js';
+import { startNotify, canAsk } from './notify.js';
+import { happyMoment } from './rate.js';
+import { startaAppuppdatering, appinfo, vidAppinfo } from './appupdate.js';
+import { shareResult, shareInvite } from './share.js';
+import { vanner } from './vanner.js';
+import { VERSION, STATS_APP } from './config.js';
+
+try { window.stats8?.start(STATS_APP, { version: VERSION, befintlig: false, ...(S.t0 ? { forsta: new Date(S.t0).toISOString().slice(0, 10) } : {}) }); } catch { /* ingen statistik */ }
+startaAppuppdatering();
+const visaInfo = () => appinfo().then((i) => { G.appinfo = [i.app && `app ${i.app}`, i.vantar && `→ ${i.vantar}`].filter(Boolean).join(' '); }).catch(() => {});
+visaInfo(); vidAppinfo(visaInfo);
+
+G.leave = leaveHole;
+G.restart = restartHole;
+G.share = (r) => shareResult(r);
+G.invite = () => { const k = vanner.kod(); if (!k) { say1(L(['No connection to the server right now.', 'Ingen kontakt med servern just nu.']), 'bad'); return; } shareInvite(vanner.delaLank(), k); G.st8('bjud_in'); };
+
+// ---------- guiden: 1 = första hålet (dra och släpp), 3–6 = startskärmen (hål, parken, dagens hål, gåvan) ----------
+G.guide = 0;
+G.guideNext = (n) => { G.guide = n; if (n > 6) { G.guide = 0; S.seen.guide = 1; persist(); G.st8('intro_klar'); } };
+G.guideSkip = () => { G.guide = 0; S.seen.guide = 1; persist(); G.st8('intro_hoppad'); };
+G.guideRestart = () => { G.guide = 1; playHole(HOLES[0]); };
+
+// ---------- ett hål i parken är klart ----------
+G.onHoleDone = (r) => {
+  const h = r.hole, first = !Object.keys(S.holes).length;
+  const res = finishHole(h, r.strokes, r.shots);
+  const list = holesIn(h.area), i = list.findIndex((x) => x.id === h.id);
+  const next = list[i + 1] || nextHole();
+  const areaDone = res.first && doneIn(h.area) === list.length;
+  let note = '';
+  if (r.picked) note = L(['The moss folk carried it in. Try again for stars!', 'Mossfolket bar in den. Försök igen för stjärnor!']);
+  else if (res.best) note = L(['New personal best!', 'Nytt personligt rekord!']);
+  if (areaDone) { const g = nextGoal(); note = L(['{0} is done!', '{0} är klar!'], L(AREAS[h.area].name)) + (g.kind === 'repair' ? ' ' + L(['Next: repair {0}.', 'Nästa: laga {0}.'], L(AREAS[g.area].name)) : ''); }
+  G.show('result', { title: scoreName(r.strokes, r.par), strokes: r.strokes, par: r.par, stars: r.picked ? 0 : res.stars, cones: res.cones, note, ghost: r.ghost, next: areaDone ? null : next, t0: G.t });
+  if (first) G.st8('forsta_vinst');
+  if (res.first && h.n === 3 && h.area === 'meadow') G.st8('hal3_klar');
+  if (res.first && h.n === 9) G.st8('del_' + h.area + '_klar');
+  if (areaDone) play('trofe');
+  if (first && canAsk()) G.show('notis');
+  else if (!first && !r.picked && r.strokes < r.par) happyMoment(r.strokes === 1 ? 'hio' : 'birdie', S.days.length);
+  if (areaDone) { const g = nextGoal(); if (g.kind === 'repair' && S.cones < g.cost && S.days.length >= 2 && !owns('vaska')) G.show('shop', { mark: bagOffer() ? 'vaska' : 'kottpase', pitch: L(['{0} more pinecones to repair {1}.', '{0} kottar till för att laga {1}.'], g.cost - S.cones, L(AREAS[g.area].name)) }); }
+};
+
+// ---------- dagens hål är klart ----------
+G.onDailyDone = (r) => {
+  const date = r.daily, rec = S.daily[date], first = !rec, isToday = date === today();
+  const stars = r.picked ? 0 : starsFor(r.strokes, r.par), points = r.picked ? 0 : cupPoints(r.strokes, r.par);
+  let cones = 0, streak = null;
+  if (first) {
+    S.daily[date] = { strokes: r.strokes, stars, points, shots: r.shots };
+    cones = addCones(stars * 5 + 5);
+    if (isToday) {
+      streak = bumpStreak();
+      vanner.rapportera({ dag: date, slag: Math.min(20, r.strokes), par: r.par, poang: points, spok: r.shots, streak: streakNow(), rang: rank() });
+    }
+    persist();
+  }
+  let note = first ? (isToday ? L(['+{0} cup points this week', '+{0} turneringspoäng den här veckan'], points) : '') : L(['Only your first round counts for the cup.', 'Bara din första runda räknas i turneringen.']);
+  if (streak?.froze) note += ' ' + L(['Your freeze saved the streak!', 'Frysskyddet räddade sviten!']);
+  G.show('result', { title: scoreName(r.strokes, r.par), strokes: r.strokes, par: r.par, stars, cones, note, ghost: r.ghost, daily: date, hole: r.hole, t0: G.t });
+  if (streak?.milestone) { play('streak'); G.show('reward', { icon: 'flame', title: L(['{0} days in a row!', '{0} dagar i rad!'], streak.milestone), body: L(['The moss folk are cheering for you. Keep it going!', 'Mossfolket jublar för dig. Fortsätt så!']) }); G.st8('svit_' + streak.milestone); }
+  if (first && isToday) G.st8('dagens_klar');
+  if (canAsk()) G.show('notis');
+  else if (first && !r.picked && r.strokes < r.par) happyMoment('dagens', S.days.length);
+};
+
+// ---------- start ----------
+let ready = false;
+resize(); initInput(cv);
+window.addEventListener('resize', resize); window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+const firstTouch = () => { unlock(); if (ready) music(G.screen === 'play' ? 'bana' : 'meny'); window.removeEventListener('pointerdown', firstTouch); };
+window.addEventListener('pointerdown', firstTouch);
+G.onScreen = (s) => { if (s === 'home' || s === 'map') music('meny'); };
+
+function boot() {
+  ready = true;
+  markDay();
+  startShop((k) => { if (k) G.show('reward', { icon: 'check', title: productName(k), body: L(['Thank you! Your purchase is ready.', 'Tack! Ditt köp är klart.']) }); });
+  startNotify((djup) => { if (G.screen !== 'play') { if (S.daily[today()]) G.show('daily'); else playDaily(); } });
+  ambience('amb_skog');
+  // första starten går rakt in i första hålet med guiden (ingen inloggning, inga frågor)
+  if (isNew || !S.seen.guide) { if (!S.seen.guide) G.guide = 1; persist(); playHole(HOLES[0]); }
+  else {
+    if (giftReady()) G.show('gift');
+    if (bagOffer() && !S.seen['vaska_' + Math.floor(S.bagUntil / 1e6)]) { S.seen['vaska_' + Math.floor(S.bagUntil / 1e6)] = 1; persist(); G.show('shop', { mark: 'vaska', pitch: L(['A starter offer from the ranger, for 72 hours.', 'Ett starterbjudande från banvakten, i 72 timmar.']) }); }
+  }
+  // djuplänk putteringpines://v/<kod> lägger till en kompis
+  try {
+    const App = window.Capacitor?.Plugins?.App;
+    App?.addListener?.('appUrlOpen', async (e) => { const k = vanner.kodUrLank?.(e?.url || ''); if (!k) return; const res = await vanner.laggTill(k); if (res?.ok) { say1(L(['Friend added!', 'Kompis tillagd!'])); G.show('friends'); } });
+  } catch { /* ok */ }
+}
+boot();
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; G.t += dt;
+  ctx.imageSmoothingEnabled = false;
+  begin();
+  if (!ready) {
+    rect(ctx, 0, 0, V.W, V.H, PAL.for1);
+    text(ctx, 'PUTTERING PINES', V.W / 2, V.H / 2 - 20, { align: 'c', color: PAL.au1, scale: 2, outline: PAL.for0 });
+  } else {
+    if (G.screen === 'play') drawPlay(ctx, dt); else if (G.screen === 'map') drawMap(ctx); else drawHome(ctx, dt);
+    if (G.modal) drawModal(ctx);
+    drawToast(ctx);
+  }
+  end();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+// för proven (tools/*.mjs)
+window.__pp = Object.assign(window.__pp || {}, { G, S, V, HOLES, persist, playHole, playDaily, dailyHole, _play, _shoot, MAX_STROKES, get ready() { return ready; } });

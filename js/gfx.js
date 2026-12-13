@@ -1,23 +1,24 @@
-// Ritytan och grafiken. Canvas i heltalsskala (×5–×6 på en telefon), logisk bredd 216–264 px, stående.
-// Bilderna är Fables handpixlade PNG:er (assets/, manifest-a1/a2/b/c1/c2.json). Saknas en bild ritas en enkel reserv,
-// så att spelet alltid går att köra.
+// Ritytan och grafiken. Canvas i heltalsskala, logisk bredd 216–264 px, stående. All grafik är handpixlad i koden
+// (sprites som rader av tecken, se SPR nedan) eller ritad ruta för ruta (banan), i konceptets palett:
+// #1b2a1f skog, #4f8a3c gräs, #e9f0d0 ljus, #c46a2b trä, #f2d34b guld.
 import { text } from './font.js';
 
 export const PAL = {
-  night0: '#12111f', night1: '#1b1a2e', night2: '#262544', night3: '#343a5e',
-  fog0: '#4b5d67', fog1: '#64798a', fog2: '#8a9ba6', fog3: '#b4c0c4', fog4: '#d8dedb',
-  parch0: '#e9dcc0', parch1: '#d4c19a', parch2: '#b59f78', parch3: '#8c7654', parch4: '#5e4c38',
-  wood0: '#c9925a', wood1: '#a36b3f', wood2: '#7a4a2c', wood3: '#55301f', wood4: '#3a2018',
-  gold0: '#fff3c4', gold1: '#ffd98a', gold2: '#f2b134', gold3: '#c9861f', gold4: '#8f5a16',
-  teal0: '#8fe0c8', teal1: '#3fa796', teal2: '#2a7a72', teal3: '#1d524f',
-  red0: '#f29b8a', red1: '#e06a4f', red2: '#b8433a', red3: '#7d2a35',
-  blue0: '#9cc7e8', blue1: '#5a8fc7', blue2: '#3a5f9e', blue3: '#27407a',
-  white: '#fbf7ee', ink: '#1b1a2e',
+  for0: '#0d160f', for1: '#1b2a1f', for2: '#243a22', for3: '#2f4b2a', for4: '#3c5e33',
+  gr0: '#386a2c', gr1: '#4f8a3c', gr2: '#5c9a45', gr3: '#76b453', gr4: '#9fd170',
+  cr0: '#f6f8e6', cr1: '#e9f0d0', cr2: '#cfd9ae', cr3: '#a7b585', cr4: '#7b8a5e',
+  wd0: '#eab070', wd1: '#c46a2b', wd2: '#934c20', wd3: '#643117', wd4: '#3d1d0e',
+  st0: '#d6d2c2', st1: '#a8a596', st2: '#7a786d', st3: '#53524b', st4: '#36352f',
+  wa0: '#bfe8ee', wa1: '#7cc4d4', wa2: '#4a95b2', wa3: '#2f6b8a', wa4: '#1f4a66',
+  sa0: '#f6e6b0', sa1: '#e6cd88', sa2: '#c9a860', sa3: '#9c7c40',
+  au0: '#fff6b8', au1: '#f2d34b', au2: '#d9a32a', au3: '#9c6a16',
+  rd0: '#f49a7a', rd1: '#e0563f', rd2: '#a8342a', rd3: '#6e1f1c',
+  sky0: '#ffcf86', sky1: '#e08a4a', sky2: '#a85a3a',
+  white: '#fbfbf2', ink: '#1b2a1f', shadow: 'rgba(8,16,10,0.35)',
 };
 
-export const cv = document.getElementById('game');
-export const ctx = cv.getContext('2d');
-// V: logisk storlek, skala, säkra marginaler (notch/hemindikator) och innehållskolumnen (högst 264 bred)
+export const cv = typeof document !== 'undefined' ? document.getElementById('game') : null;
+export const ctx = cv ? cv.getContext('2d') : null;
 export const V = { W: 216, H: 400, S: 5, top: 0, bot: 0, cx: 0, cw: 216 };
 
 let probe = null;
@@ -40,7 +41,6 @@ export function resize() {
   ctx.imageSmoothingEnabled = false;
   const ins = insets();
   let top = ins.top, bot = ins.bot;
-  // iOS rapporterar ibland 0 i appen: en hög smal skärm har alltid notch/ö och hemindikator
   const native = !!window.Capacitor?.isNativePlatform?.();
   if (native && top === 0 && ih / iw > 2) { top = 50; bot = 30; }
   const q = new URLSearchParams(location.search);
@@ -50,137 +50,149 @@ export function resize() {
   V.px = (cssX) => cssX * dpr / S;
 }
 
-// ---------- bilder ----------
-const A = { scenes: {}, portraits: {}, minis: {}, emotes: null, items: {}, trophies: {}, icons: {}, ranks: [], fx: {}, ui: {}, ready: false };
-export const assets = A;
-const cache = new Map();
-function load(src) {
-  if (cache.has(src)) return cache.get(src);
-  const p = new Promise((res) => { const i = new Image(); i.onload = () => { imgs.set(src, i); res(i); }; i.onerror = () => res(null); i.src = 'assets/' + src; });
-  cache.set(src, p);
-  return p;
-}
-const imgs = new Map();
-export const img = (src) => (src && imgs.get(src)) || null;
-async function json(src) { try { const r = await fetch(src, { cache: 'no-cache' }); return r.ok ? await r.json() : null; } catch { return null; } }
-
-export async function loadAssets(onProgress) {
-  const ms = await Promise.all(['a1', 'a2', 'b', 'c1', 'c2'].map((k) => json(`assets/manifest-${k}.json`)));
-  const files = new Set();
-  const fileOf = (v) => (typeof v === 'string' ? v : v?.file);
-  for (const m of ms) {
-    if (!m) continue;
-    for (const [k, v] of Object.entries(m.scenes || {})) A.scenes[k] = v;
-    for (const k of ['office', 'title', 'map']) if (m[k]) A.scenes[k] = m[k];
-    Object.assign(A.portraits, m.portraits || {});
-    Object.assign(A.minis, m.minis || {});
-    if (m.emotes) A.emotes = m.emotes;
-    for (const [k, v] of Object.entries(m.items || {})) A.items[k] = fileOf(v);
-    for (const [k, v] of Object.entries(m.trophies || {})) A.trophies[k] = fileOf(v);
-    for (const [k, v] of Object.entries(m.icons || {})) A.icons[k] = fileOf(v);
-    if (m.ranks) A.ranks = m.ranks.map(fileOf);
-    Object.assign(A.fx, m.fx || {});
-    for (const [k, v] of Object.entries(m.ui || {})) A.ui[k] = fileOf(v);
-  }
-  for (const s of Object.values(A.scenes)) { files.add(s.file); for (const a of s.anims || []) files.add(a.file); }
-  for (const g of [A.portraits, A.minis, A.fx]) for (const v of Object.values(g)) files.add(v.file);
-  if (A.emotes) files.add(A.emotes.file);
-  for (const g of [A.items, A.trophies, A.icons, A.ui]) for (const v of Object.values(g)) files.add(v);
-  for (const v of A.ranks) files.add(v);
-  const list = [...files].filter(Boolean);
-  let n = 0;
-  await Promise.all(list.map((f) => load(f).then(() => { n++; onProgress?.(n / list.length); })));
-  A.ready = true;
-}
-
 // ---------- små hjälpare ----------
 export function rect(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
-export function frame(c, im, fw, fh, i, x, y, flip = false) {
-  if (!im) return;
-  const n = Math.max(1, Math.floor(im.width / fw));
-  const sx = (((i | 0) % n) + n) % n * fw;
-  if (flip) { c.save(); c.translate(Math.round(x) + fw, Math.round(y)); c.scale(-1, 1); c.drawImage(im, sx, 0, fw, fh, 0, 0, fw, fh); c.restore(); } else c.drawImage(im, sx, 0, fw, fh, Math.round(x), Math.round(y), fw, fh);
-}
-const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
-const HUES = ['#3fa796', '#e06a4f', '#5a8fc7', '#f2b134', '#a384c4', '#5c9c4a', '#b8433a', '#64798a'];
+export const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+export const hash2 = (x, y, k = 0) => { let h = (x * 374761393 + y * 668265263 + k * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; };
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+export const dither = (x, y, f) => f * 16 > BAYER[(x & 3) + (y & 3) * 4] + 0.5;
 
-// sömlösa bottnar: Fables textur om den finns, annars en enkel rastrerad yta
+// ---------- sprites: rader av tecken, varje tecken en färg ur en palett (punkt = genomskinlig) ----------
+const sprCache = new Map();
+export function sprite(name, rows, pal) {
+  const key = name;
+  if (sprCache.has(key)) return sprCache.get(key);
+  if (typeof document === 'undefined') return null;
+  const h = rows.length, w = Math.max(...rows.map((r) => r.length));
+  const k = document.createElement('canvas'); k.width = w; k.height = h;
+  const g = k.getContext('2d');
+  rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const col = pal[r[x]]; if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); } } });
+  sprCache.set(key, k);
+  return k;
+}
+export function draw(c, im, x, y, flip = false) {
+  if (!im) return;
+  if (flip) { c.save(); c.translate(Math.round(x) + im.width, Math.round(y)); c.scale(-1, 1); c.drawImage(im, 0, 0); c.restore(); } else c.drawImage(im, Math.round(x), Math.round(y));
+}
+export function drawScaled(c, im, x, y, s, flip = false) {
+  if (!im) return;
+  c.save(); c.imageSmoothingEnabled = false; c.translate(Math.round(x), Math.round(y));
+  if (flip) { c.translate(im.width * s, 0); c.scale(-1, 1); }
+  c.drawImage(im, 0, 0, im.width * s, im.height * s); c.restore();
+}
+
+// Konceptets egna figurer (16×16), med färgerna från konceptsidan
+const P_VAKT = { 0: PAL.for1, 1: PAL.wd4, 2: PAL.for4, 3: '#e8b48a', 4: PAL.wd1, 5: PAL.au1, 6: PAL.cr1 };
+const P_KOTTE = { 0: PAL.wd4, 1: PAL.wd3, 2: PAL.gr2, 4: PAL.wd2, 5: PAL.wd1, 6: PAL.wd0 };
+const P_MOSSA = { 0: PAL.for1, 1: PAL.gr0, 2: PAL.gr2, 6: PAL.cr0 };
+const P_FLAGGA = { 0: PAL.for1, 1: PAL.gr0, 3: PAL.cr2, 4: PAL.wd2, 5: PAL.au1, 6: PAL.au0 };
+const P_GRAN = { 0: PAL.for0, 1: PAL.for3, 2: PAL.gr0, 4: PAL.wd3, 6: PAL.gr2 };
+export const SPR = {
+  vakt: () => sprite('vakt', ['................', '.....00000......', '....0262220.....', '...000000000....', '....0603030.....', '....0333330.....', '...004444400....', '..04644444440...', '..04444554440...', '..03044444030...', '....0222220.0...', '....0220220.0...', '....0220220..0..', '....0110110..0..', '...0110.0110000.', '...0000.0000....'], P_VAKT),
+  kotte: () => sprite('kotte', ['................', '.......00.......', '......0220......', '.....004400.....', '....04654540....', '...0445445440...', '...0654454410...', '..045445445410..', '..044544544110..', '..045445441410..', '...0445441410...', '...0454414110...', '....04441410....', '.....041410.....', '......0110......', '.......00.......'], P_KOTTE),
+  mossa: () => sprite('mossa', ['................', '..0..........0..', '.020...00...020.', '.020.002200.020.', '..020062220020..', '...0262222220...', '...0266226620...', '...0260220620...', '...0222222220...', '...0221111220...', '...0122222210...', '...0112222110...', '....01111110....', '....0110.0110...', '....0000.0000...', '................'], P_MOSSA),
+  mossaHopp: () => sprite('mossaHopp', ['..0..........0..', '.020...00...020.', '.020.002200.020.', '..020062220020..', '...0262222220...', '...0266226620...', '...0260220620...', '...0222222220...', '...0221661220...', '...0122222210...', '...0112222110...', '....01111110....', '...0110..0110...', '...000....000...', '................', '................'], P_MOSSA),
+  flagga: () => sprite('flagga', ['................', '...00000000000..', '...06055555550..', '...03055545550..', '...03055444550..', '...03055444550..', '...03055545550..', '...03055555550..', '...03000000000..', '...030..........', '...030..........', '...030..........', '.00030000.......', '0111311110......', '0111111110......', '.00000000.......'], P_FLAGGA),
+  gran: () => sprite('gran', ['.......00.......', '......0260......', '......0220......', '.....026220.....', '.....022210.....', '....02622210....', '...0222222110...', '....02222110....', '...0262222210...', '..022222222110..', '.02222222221110.', '..000004400000..', '......0440......', '......0410......', '......0410......', '.....000000.....'], P_GRAN),
+};
+
+// ---------- ikoner 12×12 (ritade i 16×16-ruta) ----------
+const IP = { k: PAL.for1, w: PAL.white, c: PAL.cr1, C: PAL.cr3, g: PAL.gr2, G: PAL.gr0, y: PAL.au1, Y: PAL.au2, o: PAL.wd1, O: PAL.wd2, b: PAL.wd3, r: PAL.rd1, R: PAL.rd2, s: PAL.st1, S: PAL.st2, a: PAL.wa1, A: PAL.wa2, x: PAL.for3 };
+const ICONS = {
+  kotte: ['....kk......', '...kGgk.....', '..kOOOOk....', '.kOoOoOOk...', '.kOOoOoOk...', 'kOoOOoOOOk..', 'kOOoOOoOOk..', '.kOoOoOOk...', '.kOOOoOk....', '..kOoOk.....', '...kOk......', '....k.......'],
+  star: ['.....kk.....', '....kyyk....', '....kyyk....', 'kkkkkyykkkkk', 'kyyyyyyyyyyk', '.kyyyyyyyyk.', '..kyyyyyyk..', '..kyyyyyyk..', '.kyyykkyyyk.', '.kyyk..kyyk.', 'kyyk....kyyk', 'kkk......kkk'],
+  stare: ['.....kk.....', '....kCCk....', '....kCCk....', 'kkkkkCCkkkkk', 'kCCCCCCCCCCk', '.kCCCCCCCCk.', '..kCCCCCCk..', '..kCCCCCCk..', '.kCCCkkCCCk.', '.kCCk..kCCk.', 'kCCk....kCCk', 'kkk......kkk'],
+  flame: ['.....k......', '....kyk.....', '....kyyk....', '...kyyyk.k..', '...kyyyykyk.', '..kyyoyyyyk.', '..kyyooyyyk.', '.kyyoooyyyk.', '.kyoooooyyk.', '.kyooRooyk..', '..kyoooyk...', '...kkkkk....'],
+  gift: ['..kk...kk...', '.krrk.krrk..', '..krrkrrk...', 'kkkkkkkkkkkk', 'kyyyyrryyyyk', 'kyyyyrryyyyk', 'kkkkkkkkkkkk', '.kYYYrrYYYk.', '.kYYYrrYYYk.', '.kYYYrrYYYk.', '.kYYYrrYYYk.', '.kkkkkkkkkk.'],
+  shop: ['....kkkk....', '...k....k...', '...k....k...', '.kkkkkkkkkk.', '.koooooooook', 'kooOooooOook', 'koooooooooOk', 'kooooyyooook', 'koooyyyyoook', 'kooooyyooook', 'kOoooooooOOk', '.kkkkkkkkkk.'],
+  map: ['kkk...kkk...', 'kcckkkcckkkk', 'kcGckcgckcck', 'kcgcckcgcCck', 'kcccckcccgck', 'kcrcckccgcck', 'kccrckcccCck', 'kcccrkcgccck', 'kcCcckcrccck', 'kccgckccrrck', 'kkkkkkkkkkkk', '............'],
+  friends: ['..kkk...kkk.', '.kcccc.kcccc', '.kckck.kckck', '.kcccc.kcccc', '..kkk...kkk.', '.kgggk.kyyyk', 'kggggk kyyyyk', 'kgGggkkyYyyk', 'kggggkkyyyyk', 'kkkkkkkkkkkk', '............', '............'],
+  settings: ['....kkkk....', '.kk.kSSk.kk.', 'kSSkkSSkkSSk', '.kSSSSSSSSk.', '.kSSkkkkSSk.', 'kkSk....kSkk', 'kSSk....kSSk', '.kSSkkkkSSk.', '.kSSSSSSSSk.', 'kSSkkSSkkSSk', '.kk.kSSk.kk.', '....kkkk....'],
+  trophy: ['kkkkkkkkkkkk', 'kyyyyyyyyyyk', 'kykyyyyyykyk', 'kykyyyyyykyk', '.kkyyyyyykk.', '...kyyyyk...', '....kyyk....', '.....kk.....', '....kYYk....', '...kYYYYk...', '..kkkkkkkk..', '..kOOOOOOk..'],
+  ghost: ['...kkkkk....', '..kccccck...', '.kcccccccck.', '.kckkcckkck.', '.kckkcckkck.', '.kccccccccck', 'kccccccccck.', 'kcccccccccck', 'kcccccccccck', 'kcckccckccck', 'kck.kck.kcck', 'kk...k...kk.'],
+  club: ['.........kk.', '........kSk.', '.......kSk..', '......kSk...', '.....kSk....', '....kSk.....', '...kSk......', '..kSk.......', '.kSSkkk.....', 'kSSSSSSk....', 'kkkkkkkk....', '............'],
+  ball: ['............', '....kkkk....', '...kwwwwk...', '..kwwwwcwk..', '..kwcwwwck..', '..kwwwcwCk..', '..kwcwwCCk..', '...kCCCCk...', '....kkkk....', '............', '............', '............'],
+  lock: ['...kkkkk....', '..kSSSSSk...', '..kSk.kSk...', '..kSk.kSk...', 'kkkkkkkkkkk.', 'kyyyyyyyyyk.', 'kyyyykyyyyk.', 'kyyykkkyyyk.', 'kyyyykyyyyk.', 'kYYYYYYYYYk.', 'kkkkkkkkkkk.', '............'],
+  check: ['............', '..........kk', '.........kgk', '........kggk', '.......kggk.', 'kk....kggk..', 'kgk..kggk...', 'kggkkggk....', '.kgggggk....', '..kgggk.....', '...kkk......', '............'],
+  close: ['............', '.kk......kk.', '.kck....kck.', '..kck..kck..', '...kckkck...', '....kcck....', '....kcck....', '...kckkck...', '..kck..kck..', '.kck....kck.', '.kk......kk.', '............'],
+  back: ['............', '.....kk.....', '....kck.....', '...kck......', '..kcckkkkkk.', '.kcccccccck.', '.kcccccccck.', '..kcckkkkkk.', '...kck......', '....kck.....', '.....kk.....', '............'],
+  play: ['............', '..kk........', '..kcck......', '..kcccck....', '..kcccccck..', '..kccccccck.', '..kccccccck.', '..kcccccck..', '..kcccck....', '..kcck......', '..kk........', '............'],
+  pause: ['............', '.kkkk..kkkk.', '.kcck..kcck.', '.kcck..kcck.', '.kcck..kcck.', '.kcck..kcck.', '.kcck..kcck.', '.kcck..kcck.', '.kcck..kcck.', '.kcck..kcck.', '.kkkk..kkkk.', '............'],
+  retry: ['....kkkk....', '..kkccccck..', '.kcck..kcck.', '.kck....kk..', 'kck.........', 'kck.....kkkk', 'kck.....kcck', 'kck......kck', '.kck....kcck', '.kcckkkkcck.', '..kkcccckk..', '....kkkk....'],
+  sound: ['.....k......', '....kck..k..', '...kcck...k.', 'kkkccck.k.k.', 'kcccccck.k.k', 'kcccccck.k.k', 'kcccccck.k.k', 'kkkccck.k.k.', '...kcck...k.', '....kck..k..', '.....k......', '............'],
+  sound_off: ['.....k......', '....kck.....', '...kcck.....', 'kkkccck.....', 'kcccccck.r.r', 'kcccccck..r.', 'kcccccck.r.r', 'kkkccck.....', '...kcck.....', '....kck.....', '.....k......', '............'],
+  music: ['....kkkkkkk.', '....kcccccck', '....kckkkkck', '....kck..kck', '....kck..kck', '....kck..kck', '..kkkck.kkck', '.kccccckccck', 'kcccccckccck', 'kcccccck.kk.', '.kccck......', '..kkk.......'],
+  music_off: ['....kkkkkkk.', '....kcccccck', '....kckkkkck', '....kck..kck', '....kck..kck', '....kck..kck', '..kkkck.kkck', '.kccccck.r.r', 'kcccccck..r.', 'kcccccck.r.r', '.kccck......', '..kkk.......'],
+  bell: ['.....kk.....', '....kyyk....', '...kyyyyk...', '..kyyyyyyk..', '..kyyyyyyk..', '..kyyyyyyk..', '.kyyyyyyyyk.', '.kyyyyyyyyk.', 'kYYYYYYYYYYk', 'kkkkkkkkkkkk', '....kyyk....', '.....kk.....'],
+  bell_off: ['.....kk.....', '....kCCk....', '...kCCCCk..r', '..kCCCCCCkr.', '..kCCCCCCr..', '..kCCCCCrk..', '.kCCCCCrCCk.', '.kCCCCrCCCk.', 'kCCCCrCCCCCk', 'kkkkrkkkkkkk', '...r.kCCk...', '..r...kk....'],
+  restore: ['....kkkk....', '..kkyyyykk..', '.kyyk..kyyk.', '.kyk....kk..', 'kyk.........', 'kyk...kkkkk.', 'kyk...kyyyk.', 'kyk....kyyk.', '.kyk..kyyyk.', '.kyykkyykyk.', '..kkyyyk.kk.', '....kkk.....'],
+  share: ['.....kk.....', '....kcck....', '...kcccck...', '..kkkcckkk..', '....kcck....', '....kcck....', 'kkk.kcck.kkk', 'kck.kkkk.kck', 'kck......kck', 'kckkkkkkkkck', 'kcccccccccck', 'kkkkkkkkkkkk'],
+  info: ['...kkkkkk...', '..kccccccck.', '.kcccckccck.', 'kccccccccck.', 'kccckkkcccck', 'kccccckcccck', 'kccccckcccck', 'kccccckcccck', 'kcccckkkccck', '.kccccccccck', '..kccccccck.', '...kkkkkk...'],
+  rate: ['.....kk.....', '....kyyk....', '....kyyk....', 'kkkkkyykkkkk', 'kyyyyyyyyyyk', '.kyyyyyyyyk.', '..kyyyyyyk..', '..kyyyyyyk..', '.kyyykkyyyk.', '.kyyk..kyyk.', 'kyyk....kyyk', 'kkk......kkk'],
+  more: ['kkkkk.kkkkk.', 'kgggk.kyyyk.', 'kgggk.kyyyk.', 'kgggk.kyyyk.', 'kkkkk.kkkkk.', '............', 'kkkkk.kkkkk.', 'kaaak.krrrk.', 'kaaak.krrrk.', 'kaaak.krrrk.', 'kkkkk.kkkkk.', '............'],
+  sun: ['.....k......', '..k..k..k...', '...k.k.k....', '....kkk.....', '.k.kyyyk.k..', 'kkkyyyyykkk.', '.k.kyyyk.k..', '....kkk.....', '...k.k.k....', '..k..k..k...', '.....k......', '............'],
+  calendar: ['.k..k..k..k.', 'kkkkkkkkkkkk', 'krrrrrrrrrrk', 'kkkkkkkkkkkk', 'kckckckckcck', 'kkkkkkkkkkkk', 'kckckckckcck', 'kkkkkkkkkkkk', 'kckckckckyyk', 'kkkkkkkkkyyk', 'kckckckckcck', 'kkkkkkkkkkkk'],
+  hammer: ['.kkkkkk.....', 'kSSSSSSk....', 'kSSSSSSSk...', '.kkkkSSk....', '.....kOk....', '.....kOk....', '.....kOk....', '.....kOk....', '.....kOk....', '.....kOk....', '.....kOk....', '.....kkk....'],
+  leaf: ['.......kkkk.', '.....kkgggk.', '....kggggGk.', '...kgggggGk.', '..kgggggGk..', '..kgggGGgk..', '.kgggGgggk..', '.kggGgggk...', '.kgGggkk....', '.kGkkk......', 'kk..........', '............'],
+  cup: ['............', '............', '...kkkkkk...', '..kkkkkkkk..', '.kkkkkkkkkk.', '.kkkkkkkkkk.', '..kkkkkkkk..', '...kkkkkk...', '............', '............', '............', '............'],
+  next: ['............', 'kk....kk....', 'kck...kck...', 'kcck..kcck..', 'kccck.kccck.', 'kcccckkcccck', 'kcccckkcccck', 'kccck.kccck.', 'kcck..kcck..', 'kck...kck...', 'kk....kk....', '............'],
+  home: ['.....kk.....', '....kook....', '...kooook...', '..kooooook..', '.kooooooook.', 'kkkkkkkkkkkk', '.kcccccccck.', '.kcckkkccck.', '.kcckykccck.', '.kcckkkccck.', '.kcccccccck.', '.kkkkkkkkkk.'],
+  guide: ['...kkkkkk...', '..kccccccck.', '.kcckkkkccck', '.kckccccckck', '.kcccccckcck', '.kcccccckcck', '.kccccckccck', '.kcccckcccck', '.kcccccccck.', '.kcccckcccck', '..kccccccck.', '...kkkkkk...'],
+};
+export function icon(c, name, x, y) {
+  const rows = ICONS[name];
+  if (!rows) { rect(c, x + 3, y + 3, 10, 10, PAL.for3); text(c, (name[0] || '?').toUpperCase(), x + 8, y + 4, { align: 'c', color: PAL.au1 }); return; }
+  draw(c, sprite('i_' + name, rows.map((r) => r.replace(/ /g, '')), IP), x + 2, y + 2);
+}
+
+// ---------- rutor och paneler i spelets stil: skyltar av trä, näver och mossa ----------
 const pats = new Map();
-export function pattern(c, name) {
-  const key = name + (img(A.ui[name]) ? '+' : '-');
-  if (pats.has(key)) return pats.get(key);
-  let src = img(A.ui[name]);
-  if (!src) {
-    src = document.createElement('canvas'); src.width = src.height = 16;
-    const k = src.getContext('2d');
-    const [a, b] = ({ parchment: [PAL.parch0, PAL.parch1], cork: [PAL.wood1, PAL.wood2], wood: [PAL.wood3, PAL.wood4], night: [PAL.night1, PAL.night2] })[name] || [PAL.night1, PAL.night2];
-    k.fillStyle = a; k.fillRect(0, 0, 16, 16); k.fillStyle = b;
-    for (let i = 0; i < 16; i++) { const h = hashStr(name + i); k.fillRect(h % 16, (h >> 4) % 16, 1 + ((h >> 8) % 3), 1); }
+function makePat(name) {
+  const k = document.createElement('canvas'); k.width = 16; k.height = 16;
+  const g = k.getContext('2d');
+  const px = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
+  if (name === 'plank') {
+    g.fillStyle = PAL.wd1; g.fillRect(0, 0, 16, 16);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const h = hash2(x, y, 7); if (y % 8 === 7) px(x, y, PAL.wd3); else if (h % 9 === 0) px(x, y, PAL.wd2); else if (h % 13 === 0) px(x, y, PAL.wd0); }
+    for (let x = 0; x < 16; x++) if (hash2(x, 0, 3) % 3 === 0) px(x, 3, PAL.wd2);
+  } else if (name === 'birch') {
+    g.fillStyle = PAL.cr1; g.fillRect(0, 0, 16, 16);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const h = hash2(x, y, 11); if (h % 23 === 0) px(x, y, PAL.cr2); }
+    for (const [x, y, l] of [[2, 3, 3], [9, 7, 2], [5, 12, 4], [12, 1, 2]]) for (let i = 0; i < l; i++) px(x + i, y, PAL.cr3);
+  } else if (name === 'moss') {
+    g.fillStyle = PAL.for2; g.fillRect(0, 0, 16, 16);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const h = hash2(x, y, 5); if (h % 7 === 0) px(x, y, PAL.for3); else if (h % 31 === 0) px(x, y, PAL.for4); }
+  } else if (name === 'forest') {
+    g.fillStyle = PAL.for1; g.fillRect(0, 0, 16, 16);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const h = hash2(x, y, 9); if (h % 11 === 0) px(x, y, PAL.for2); else if (h % 41 === 0) px(x, y, PAL.for0); }
   }
-  const p = c.createPattern(src, 'repeat');
-  pats.set(key, p);
-  return p;
+  return k;
 }
 export function fillPat(c, name, x, y, w, h) {
-  c.save(); c.translate(Math.round(x), Math.round(y)); c.fillStyle = pattern(c, name); c.fillRect(0, 0, Math.round(w), Math.round(h)); c.restore();
+  let p = pats.get(name);
+  if (!p) { p = c.createPattern(makePat(name), 'repeat'); pats.set(name, p); }
+  c.save(); c.translate(Math.round(x), Math.round(y)); c.fillStyle = p; c.fillRect(0, 0, Math.round(w), Math.round(h)); c.restore();
 }
-// ruta med kant: 'parch' (pergament), 'dark' (nattblå), 'wood', 'cork'
-export function panel(c, x, y, w, h, kind = 'parch') {
+// kind: 'plank' (träskylt), 'birch' (näverpapper), 'moss' (mörk mossa)
+export function panel(c, x, y, w, h, kind = 'birch') {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   const K = {
-    parch: { pat: 'parchment', edge: PAL.parch4, hi: PAL.white, lo: PAL.parch2 },
-    dark: { fill: PAL.night2, edge: PAL.night0, hi: PAL.night3, lo: PAL.night1 },
-    wood: { pat: 'wood', edge: PAL.night0, hi: PAL.wood2, lo: PAL.wood4 },
-    cork: { pat: 'cork', edge: PAL.wood4, hi: PAL.wood0, lo: PAL.wood3 },
-  }[kind];
-  rect(c, x + 1, y + h, w, 2, 'rgba(10,9,20,0.45)');
+    plank: { edge: PAL.wd4, hi: PAL.wd0, lo: PAL.wd3 },
+    birch: { edge: PAL.wd3, hi: PAL.white, lo: PAL.cr3 },
+    moss: { edge: PAL.for0, hi: PAL.for4, lo: PAL.for1 },
+  }[kind] || { edge: PAL.wd3, hi: PAL.white, lo: PAL.cr3 };
+  rect(c, x + 1, y + h, w - 1, 2, PAL.shadow);
   rect(c, x + 1, y, w - 2, h, K.edge); rect(c, x, y + 1, w, h - 2, K.edge);
-  if (K.pat) fillPat(c, K.pat, x + 1, y + 1, w - 2, h - 2); else rect(c, x + 1, y + 1, w - 2, h - 2, K.fill);
+  fillPat(c, kind, x + 1, y + 1, w - 2, h - 2);
   rect(c, x + 2, y + 1, w - 4, 1, K.hi); rect(c, x + 1, y + 2, 1, h - 4, K.hi);
   rect(c, x + 2, y + h - 2, w - 4, 1, K.lo); rect(c, x + w - 2, y + 2, 1, h - 4, K.lo);
+  if (kind === 'plank') for (const [nx, ny] of [[x + 3, y + 3], [x + w - 5, y + 3], [x + 3, y + h - 5], [x + w - 5, y + h - 5]]) { rect(c, nx, ny, 2, 2, PAL.st3); rect(c, nx, ny, 1, 1, PAL.st1); }
+  if (kind === 'birch') { rect(c, x + 1, y + 1, 3, 1, PAL.gr1); rect(c, x + 1, y + 1, 1, 3, PAL.gr1); rect(c, x + w - 4, y + h - 2, 3, 1, PAL.gr1); rect(c, x + w - 2, y + h - 4, 1, 3, PAL.gr1); }
 }
 
-// ikon 16×16 (reserv: en liten ruta med första bokstaven)
-export function icon(c, name, x, y) {
-  const im = img(A.icons[name]);
-  if (im) { c.drawImage(im, Math.round(x), Math.round(y)); return; }
-  rect(c, x + 2, y + 2, 12, 12, PAL.night3); text(c, name[0].toUpperCase(), x + 8, y + 4, { align: 'c', color: PAL.gold1 });
-}
-export function item(c, name, x, y) {
-  const im = img(A.items[name]) || img(A.trophies[name]);
-  if (im) { c.drawImage(im, Math.round(x), Math.round(y)); return; }
-  const s = name.startsWith('trophy') ? 16 : 24;
-  rect(c, x + 3, y + 5, s - 6, s - 7, PAL.night0); rect(c, x + 4, y + 6, s - 8, s - 9, HUES[hashStr(name) % HUES.length]);
-  text(c, name.slice(0, 3), x + s / 2, y + s / 2 - 2, { align: 'c', color: PAL.night0 });
-}
-// porträtt 48×48; expr: neutral|blink|talk|nervous|shock|happy
-export function portrait(c, who, expr, x, y, flip = false) {
-  const p = A.portraits[who], im = p && img(p.file);
-  if (im) { const i = Math.max(0, (p.frames || []).indexOf(expr)); frame(c, im, p.fw || 48, p.fh || 48, i, x, y, flip); return; }
-  const col = HUES[hashStr(who) % HUES.length];
-  rect(c, x + 8, y + 26, 32, 22, col); rect(c, x + 14, y + 6, 20, 22, '#dba77c');
-  rect(c, x + 18, y + 14, 3, expr === 'blink' ? 1 : 3, PAL.ink); rect(c, x + 27, y + 14, 3, expr === 'blink' ? 1 : 3, PAL.ink);
-  rect(c, x + 20, y + 22, 8, expr === 'talk' || expr === 'shock' ? 3 : 1, PAL.red3);
-  if (expr === 'nervous') rect(c, x + 36, y + 8, 2, 4, PAL.blue0);
-  text(c, who.slice(0, 3), x + 24, y + 34, { align: 'c', color: PAL.night0 });
-}
-export function mini(c, who, t, x, y) {
-  const p = A.minis[who], im = p && img(p.file);
-  if (im) { frame(c, im, p.fw, p.fh, Math.floor(t * 2), x - (p.fw >> 1), y - p.fh); return; }
-  const col = HUES[hashStr(who) % HUES.length], b = Math.floor(t * 2) % 2;
-  rect(c, x - 5, y - 16 - b, 10, 16, col); rect(c, x - 4, y - 25 - b, 8, 9, '#dba77c');
-}
-export function emote(c, name, x, y) {
-  const e = A.emotes, im = e && img(e.file);
-  if (!im) return;
-  const i = (e.names || []).indexOf(name);
-  if (i >= 0) frame(c, im, e.fw, e.fh, i, x, y);
-}
-
-// rastrerat ljussken (ingen mjuk gradient): cachas per radie och färg
+// rastrerat sken (lyser upp utan mjuk gradient)
 const glows = new Map();
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-export function glow(c, x, y, r, color = '#f2b134', strength = 1) {
+export function glow(c, x, y, r, color = '#f2d34b', strength = 1) {
   r = Math.max(2, Math.round(r));
   const key = r + color;
   let g = glows.get(key);
@@ -189,68 +201,35 @@ export function glow(c, x, y, r, color = '#f2b134', strength = 1) {
     const k = g.getContext('2d'); k.fillStyle = color;
     for (let py = 0; py < r * 2; py++) for (let px = 0; px < r * 2; px++) {
       const d = Math.hypot(px - r + 0.5, py - r + 0.5) / r;
-      if (d >= 1) continue;
-      const v = (1 - d) * (1 - d) * 1.25;
-      if (v * 16 > BAYER[(px & 3) + (py & 3) * 4] + 0.5) k.fillRect(px, py, 1, 1);
+      if (d < 1 && dither(px, py, (1 - d) * (1 - d) * 1.25)) k.fillRect(px, py, 1, 1);
     }
     glows.set(key, g);
   }
-  c.save(); c.globalAlpha = 0.2 * strength; c.globalCompositeOperation = 'lighter';
-  c.drawImage(g, Math.round(x - r), Math.round(y - r)); c.restore();
-}
-// drivande dimma: två rastrerade band som glider åt var sitt håll
-let fogTex = null;
-function makeFog() {
-  const w = 256, h = 48, g = document.createElement('canvas'); g.width = w; g.height = h;
-  const k = g.getContext('2d'); k.fillStyle = '#b4c0c4';
-  const blobs = [];
-  for (let i = 0; i < 14; i++) { const hh = hashStr('fog' + i); blobs.push([hh % w, 8 + (hh >> 8) % (h - 16), 18 + (hh >> 14) % 30, 5 + (hh >> 20) % 9]); }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let v = 0;
-    for (const [bx, by, rx, ry] of blobs) { let dx = Math.abs(x - bx); dx = Math.min(dx, w - dx); const d = (dx / rx) ** 2 + ((y - by) / ry) ** 2; if (d < 1) v = Math.max(v, 1 - d); }
-    if (v * 16 > BAYER[(x & 3) + (y & 3) * 4] + 1) k.fillRect(x, y, 1, 1);
-  }
-  return g;
-}
-export function fog(c, x, y, w, h, t, alpha = 0.22) {
-  if (!fogTex) fogTex = makeFog();
-  c.save(); c.beginPath(); c.rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); c.clip();
-  c.globalAlpha = alpha;
-  const bands = [[0.15, 5, 0], [0.55, -8, 97], [0.8, 3.5, 180]];
-  for (const [fy, sp, off] of bands) {
-    const ox = ((t * sp + off) % 256 + 256) % 256, yy = Math.round(y + h * fy - 24);
-    for (let xx = Math.round(x) - ox; xx < x + w; xx += 256) c.drawImage(fogTex, Math.round(xx), yy);
-  }
-  c.restore();
+  c.save(); c.globalAlpha = 0.22 * strength; c.globalCompositeOperation = 'lighter'; c.drawImage(g, Math.round(x - r), Math.round(y - r)); c.restore();
 }
 
-// en hel scen: bakgrund + animationer + flimrande ljus (+ dimma utomhus). Ritas med övre vänstra hörnet i (x,y),
-// beskuren till bredden w (scenen är 264 bred och centreras).
-export function scene(c, id, x, y, w, t) {
-  const s = A.scenes[id], im = s && img(s.file);
-  const sw = s?.w || 264, sh = s?.h || 136, ox = Math.round(x + (w - sw) / 2);
-  c.save(); c.beginPath(); c.rect(Math.round(x), Math.round(y), Math.round(w), sh); c.clip();
-  if (im) c.drawImage(im, ox, Math.round(y));
-  else {
-    const out = ['street', 'square', 'garden', 'quay', 'title', 'map'].includes(id);
-    rect(c, ox, y, sw, sh, out ? PAL.night2 : PAL.wood3); rect(c, ox, y + sh * 0.7, sw, sh * 0.3, out ? PAL.fog0 : PAL.wood2);
-    rect(c, ox + 40, y + 20, 36, 30, out ? PAL.gold3 : PAL.night1);
-    text(c, id, ox + sw / 2, y + 8, { align: 'c', color: PAL.fog2 });
-  }
-  for (const a of s?.anims || []) frame(c, img(a.file), a.fw, a.fh, Math.floor(t * (a.fps || 6)), ox + a.x, y + a.y);
-  for (const [i, l] of (s?.lights || []).entries()) {
-    const fl = 1 + 0.12 * Math.sin(t * 7 + i * 2.1) + 0.06 * Math.sin(t * 13.3 + i);
-    glow(c, ox + l.x, y + l.y, l.r * fl, l.c || '#f2b134');
-  }
-  if (id !== 'map' && (s?.outdoor || (!s && ['street', 'square', 'garden', 'quay', 'title'].includes(id)))) fog(c, x, y + sh * 0.25, w, sh * 0.75, t);
+// ---------- bollarna: utseende (spelaren väljer i boden) ----------
+export const BALLS = {
+  vit: { a: PAL.white, b: PAL.cr2, o: PAL.st3 },
+  kotte: { a: PAL.wd0, b: PAL.wd2, o: PAL.wd4 },
+  mossa: { a: PAL.gr3, b: PAL.gr0, o: PAL.for1 },
+  glod: { a: PAL.au1, b: PAL.rd1, o: PAL.rd3 },
+  guld: { a: PAL.au0, b: PAL.au2, o: PAL.au3 },
+  is: { a: PAL.wa0, b: PAL.wa2, o: PAL.wa4 },
+  spok: { a: '#e8e4ff', b: '#a89ee0', o: '#4a4380' },
+  svamp: { a: PAL.rd1, b: PAL.rd2, o: PAL.rd3, dots: PAL.white },
+  natt: { a: '#5a5f8a', b: '#33375c', o: '#14162a', dots: PAL.au0 },
+};
+export function drawBall(c, x, y, skin = 'vit', alpha = 1, scale = 1) {
+  const B = BALLS[skin] || BALLS.vit;
+  c.save(); c.globalAlpha = alpha;
+  const X = Math.round(x - 2.5 * scale), Y = Math.round(y - 2.5 * scale), s = scale;
+  if (alpha >= 1) rect(c, X + s, Y + 4 * s, 4 * s, 2 * s, PAL.shadow);
+  rect(c, X + s, Y, 3 * s, 5 * s, B.o); rect(c, X, Y + s, 5 * s, 3 * s, B.o);
+  rect(c, X + s, Y + s, 3 * s, 3 * s, B.a); rect(c, X + 2 * s, Y + 3 * s, 2 * s, s, B.b); rect(c, X + 3 * s, Y + 2 * s, s, s, B.b);
+  rect(c, X + s, Y + s, s, s, PAL.white);
+  if (B.dots) rect(c, X + 2 * s, Y + 2 * s, s, s, B.dots);
   c.restore();
-  return { ox, s };
 }
-// guldglimt över en ledtråd
-export function glint(c, x, y, t) {
-  const g = A.fx.glint, im = g && img(g.file), f = Math.floor(t * 8) % 8;
-  if (f > 3) return;
-  if (im) { frame(c, im, g.fw, g.fh, f, x - (g.fw >> 1), y - (g.fh >> 1)); return; }
-  const r = [1, 2, 3, 2][f];
-  rect(c, x - r, y, r * 2 + 1, 1, PAL.gold0); rect(c, x, y - r, 1, r * 2 + 1, PAL.gold0);
-}
+// spåren efter bollen
+export const TRAILS = { prickar: { col: PAL.cr1 }, lov: { col: PAL.gr3, leaf: true }, gnistor: { col: PAL.au1, spark: true }, eldflugor: { col: '#d8ff7a', fly: true }, bubblor: { col: PAL.wa0, bub: true } };

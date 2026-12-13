@@ -1,15 +1,18 @@
 // Puttering Pines – servern (Cloudflare Worker + en SQLite-Durable Object + en cron, gratisnivån).
-// Kompisar via sexsiffrig kod, dagens resultat, kompispush och kom tillbaka-push. Inget konto, ingen inloggning.
+// Kompisar via sexsiffrig kod, dagens hål (resultat + spökboll), veckoturneringen (ligor om 30), kompispush och
+// kom tillbaka-push. Inget konto, ingen inloggning.
 // Hela kontraktet står i README.md. Kort:
 //   POST /reg       {id, namn, sprak, tz, token?, rang?, streak?}            → {kod}
 //   POST /van       {id, kod}                                               → {ok, vanner} | {ok:false, fel:'kod'|'egen'|'full'|'id'}
 //   POST /van/bort  {id, kod}                                               → {ok}
 //   GET  /vanner?id=&dag=                                                   → {kod, vanner:[{kod, namn, rang, streak, idag, inne}]}
-//   POST /dag       {id, dag, stjarnor, tips, ledtradar, streak, rang}      → {ok}   (+ push till kompisarna)
+//   POST /dag       {id, dag, slag, par, poang, spok, streak?, rang?}       → {ok}   (+ push till kompisarna, + veckoligan)
+//   GET  /liga?id=&vecka=                                                   → {vecka, grupp, slut, rader:[{kod, namn, poang, dagar, jag}], plats}
 //   POST /bort      {id}                                                    → {ok}   (tar bort allt om installationen)
 //   GET  /v/<kod>   landningssida för en delad kompislänk          GET /   → en rad text
 //   POST /test/skicka {nyckel, token} · POST /test/tillbaka {nyckel, nu, koder:[]}   (bara med TEST_NYCKEL)
-// Lagras: id, kod, smeknamn, språk, tidszon, pushkod, rang, streak, dagens resultat och när appen senast hördes av.
+// Lagras: id, kod, smeknamn, språk, tidszon, pushkod, rang, streak, dagens resultat (med spökbollen), veckans
+// poäng per dag och när appen senast hördes av.
 // Hemligheter: APNS_KEY (Apples .p8), TEST_NYCKEL. Variabler: TEAM_ID, APNS_KEY_ID, TOPIC.
 import { DurableObject } from 'cloudflare:workers';
 
@@ -27,20 +30,29 @@ const ID_RE = /^[0-9A-Za-z-]{16,64}$/;
 const KOD_RE = /^[0-9]{6}$/;
 const TOKEN_RE = /^[0-9a-f]{64,200}$/i;
 const DAG_RE = /^\d{4}-\d{2}-\d{2}$/;
+const VECKA_RE = /^(\d{4})-W(\d{2})$/;
+const SPOK_RE = /^[0-9,;]{1,400}$/; // spökbollen: «vinkelMilli,kraftMilli;…»
 const MIN = 60e3, H = 3600e3, DAG = 24 * H;
 const MAX_VANNER = 30, INNE = 5 * MIN;
 const TB1 = 3 * DAG, TB2 = 7 * DAG, GLOM = 180 * DAG;
 const PER_VARV = 40; // gratisnivån: högst 50 utgående anrop per körning
+const LIGA = 30, LIGA_KVAR = 35 * DAG; // ligor om 30; ligadata äldre än ~5 veckor rensas
 
 const TITEL = 'Puttering Pines';
 const TEXT = {
+  // kompisen har inte spelat dagens hål än
   van: {
-    en: (n, t) => `${n} solved today's case with ${t} ${t === 1 ? 'hint' : 'hints'}. Can you beat that?`,
-    sv: (n, t) => `${n} löste dagens fall med ${t} tips. Klarar du det?`,
+    en: (n, s) => `${n} played today's hole in ${s}. Can you beat it?`,
+    sv: (n, s) => `${n} klarade dagens hål på ${s} slag. Slår du det?`,
+  },
+  // kompisen har spelat och fick fler slag
+  slagen: {
+    en: (n) => `${n} just beat your score on today's hole — race their ghost ball!`,
+    sv: (n) => `${n} slog ditt resultat på dagens hål – tävla mot spökbollen!`,
   },
   tillbaka: {
-    en: () => "There's a knock at the door – a new case is waiting at the Inkhorn.",
-    sv: () => 'Det knackar på dörren – ett nytt fall väntar på Bläckhornet.',
+    en: (steg) => steg === 2 ? 'The pines are quiet without you. Your putter is waiting by the mossy creek.' : 'The moss folk have a new hole ready for you.',
+    sv: (steg) => steg === 2 ? 'Det är tyst bland tallarna utan dig. Puttern väntar vid den mossiga bäcken.' : 'Mossfolket har ett nytt hål redo åt dig.',
   },
 };
 const text = (typ, sprak, ...a) => (TEXT[typ][sprak] || TEXT[typ].en)(...a);
@@ -74,8 +86,22 @@ function lokal(nu, tz) {
   const d = new Date(nu - +tz * 60000);
   return { h: d.getUTCHours(), dag: d.toISOString().slice(0, 10) };
 }
-// dagens fall följer spelarens kalenderdag: godta UTC-dagen ± 1
+// dagens hål följer spelarens kalenderdag: godta UTC-dagen ± 1
 const dagOk = (dag, nu) => DAG_RE.test(dag) && [-1, 0, 1].some((k) => new Date(nu + k * DAG).toISOString().slice(0, 10) === dag);
+// ISO-vecka för ett datum «YYYY-MM-DD» → «2026-W51» (veckan hör till året där dess torsdag ligger)
+function isoVecka(dag) {
+  const d = Date.parse(dag + 'T00:00:00Z'), tor = d + (3 - (new Date(d).getUTCDay() + 6) % 7) * DAG, ar = new Date(tor).getUTCFullYear();
+  return `${ar}-W${String(Math.floor((tor - Date.UTC(ar, 0, 1)) / DAG / 7) + 1).padStart(2, '0')}`;
+}
+// måndag 00:00 UTC för en vecka, eller null om veckan inte finns
+function veckaStart(v) {
+  const m = VECKA_RE.exec(v || '');
+  if (!m || +m[2] < 1 || +m[2] > 53) return null;
+  const j4 = Date.UTC(+m[1], 0, 4), start = j4 - ((new Date(j4).getUTCDay() + 6) % 7) * DAG + (+m[2] - 1) * 7 * DAG;
+  return isoVecka(new Date(start).toISOString().slice(0, 10)) === v ? start : null; // W53 bara de år som har en
+}
+// turneringen slutar söndag 20:00 UTC
+const veckaSlut = (v) => veckaStart(v) + 6 * DAG + 20 * H;
 
 // ---------- APNs (samma upplägg som School Tycoon och Earn Your Time) ----------
 let jwt = null, jwtT = 0;
@@ -113,8 +139,8 @@ const borta = (r) => r.status === 410 || /BadDeviceToken|DeviceTokenNotForTopic|
 const hubOf = (env) => env.HUB.get(env.HUB.idFromName('hub'));
 
 // kompispush: listan kommer från hubben (som redan bokfört «en per mottagare och dag»)
-async function kompisPush(env, namn, tips, lista) {
-  const res = await Promise.all(lista.map((p) => skickaPush(env, p.token, text('van', p.sprak, namn, tips), 'van')));
+async function kompisPush(env, namn, slag, lista) {
+  const res = await Promise.all(lista.map((p) => skickaPush(env, p.token, text(p.typ, p.sprak, namn, slag), p.typ)));
   const bort = lista.filter((p, i) => borta(res[i])).map((p) => p.token);
   if (bort.length) await hubOf(env).glomToken(bort);
   return res;
@@ -124,7 +150,7 @@ async function tillbaka(env, nu) {
   const hub = hubOf(env);
   await hub.rensa(nu);
   const lista = await hub.plan(nu, null);
-  const res = await Promise.all(lista.map((p) => skickaPush(env, p.token, text('tillbaka', p.sprak), 'tillbaka')));
+  const res = await Promise.all(lista.map((p) => skickaPush(env, p.token, text('tillbaka', p.sprak, p.steg), 'tillbaka')));
   await hub.tbKlart(lista.filter((p, i) => res[i].status === 200).map((p) => ({ kod: p.kod, steg: p.steg })), nu);
   const bort = lista.filter((p, i) => borta(res[i])).map((p) => p.token);
   if (bort.length) await hub.glomToken(bort);
@@ -132,13 +158,13 @@ async function tillbaka(env, nu) {
 
 function landning(kod) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="apple-itunes-app" content="app-id=6846880556"><meta name="robots" content="noindex"><title>Puttering Pines</title>
-<style>html,body{height:100%;margin:0}body{background:#0d1730;color:#e9e4d4;font:17px/1.5 Georgia,'Times New Roman',serif;display:flex;align-items:center;justify-content:center;text-align:center}
-main{padding:32px 24px;max-width:360px}h1{font-size:28px;margin:0 0 8px;letter-spacing:.5px}p{margin:0 0 20px;color:#b9c1d9}
-.kod{font:700 34px/1 ui-monospace,Menlo,monospace;letter-spacing:6px;color:#f2c96b;margin:0 0 28px}
-a.knapp{display:block;background:#f2c96b;color:#0d1730;text-decoration:none;font-weight:700;padding:15px 20px;border-radius:12px;margin:0 0 18px}
-a.lank{color:#9fb4ee;font-size:15px}</style></head><body><main>
-<h1>Puttering Pines</h1><p>A fellow detective wants to compare notes on today's case.</p>
+<meta name="apple-itunes-app" content="app-id=6846880556"><meta name="robots" content="noindex"><meta name="theme-color" content="#1b2a1f"><title>Puttering Pines</title>
+<style>html,body{height:100%;margin:0}body{background:#1b2a1f;color:#e9f0d0;font:17px/1.5 ui-rounded,'SF Pro Rounded',system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}
+main{padding:32px 24px;max-width:360px}h1{font-size:30px;margin:0 0 8px;letter-spacing:.5px;color:#e9f0d0}h1 b{color:#4f8a3c}p{margin:0 0 20px;color:#c9d6ad}
+.kod{font:700 34px/1 ui-monospace,Menlo,monospace;letter-spacing:6px;color:#f2d34b;margin:0 0 28px;padding:14px 0;border:3px solid #4f8a3c;border-radius:10px;background:#22361f}
+a.knapp{display:block;background:#f2d34b;color:#1b2a1f;text-decoration:none;font-weight:800;padding:15px 20px;border-radius:12px;margin:0 0 18px;box-shadow:0 4px 0 #c46a2b}
+a.lank{color:#e9f0d0;font-size:15px;text-decoration-color:#c46a2b}</style></head><body><main>
+<h1>Puttering <b>Pines</b></h1><p>Play Puttering Pines with me</p>
 <div class="kod">${kod}</div>
 <a class="knapp" href="putteringpines://v/${kod}">Open Puttering Pines</a>
 <a class="lank" href="${APPSTORE}">Don't have the game? Get it on the App Store</a>
@@ -153,7 +179,7 @@ export default {
     const hub = hubOf(env), nu = Date.now();
 
     if (req.method === 'GET' || req.method === 'HEAD') {
-      if (sok === '/') return new Response('Puttering Pines – the Inkhorn is open.\n', { headers: { 'content-type': 'text/plain; charset=utf-8', ...C } });
+      if (sok === '/') return new Response('Puttering Pines – the course is open.\n', { headers: { 'content-type': 'text/plain; charset=utf-8', ...C } });
       if (sok.startsWith('/v/')) {
         const kod = sok.slice(3);
         if (!KOD_RE.test(kod)) return new Response('Not found\n', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
@@ -163,6 +189,12 @@ export default {
         const id = url.searchParams.get('id') || '', dag = url.searchParams.get('dag') || '';
         if (!ID_RE.test(id)) return svar({ ok: false, fel: 'id', kod: null, vanner: [] }, 400);
         return svar(await hub.vanner(id, dagOk(dag, nu) ? dag : null, nu));
+      }
+      if (sok === '/liga') {
+        const id = url.searchParams.get('id') || '', vecka = url.searchParams.get('vecka') || '';
+        if (!ID_RE.test(id)) return svar({ ok: false, fel: 'id' }, 400);
+        if (vecka && veckaStart(vecka) == null) return svar({ ok: false, fel: 'vecka' }, 400);
+        return svar(await hub.liga(id, vecka || null, nu));
       }
       return svar({ ok: false, fel: 'okänd adress' }, 404);
     }
@@ -178,14 +210,14 @@ export default {
       if (sok === '/test/skicka') {
         const tok = String(d.token || '');
         if (!TOKEN_RE.test(tok)) return svar({ ok: false, fel: 'token' }, 400);
-        return svar({ ok: true, apple: await skickaPush(env, tok, text('tillbaka', d.sprak), 'tillbaka') });
+        return svar({ ok: true, apple: await skickaPush(env, tok, text('tillbaka', d.sprak, 1), 'tillbaka') });
       }
       // torrkörning av cronens plan vid tiden `nu`, bara för de uppräknade testkoderna (skickar inget, men bokför)
       if (sok === '/test/tillbaka') {
         const koder = (Array.isArray(d.koder) ? d.koder : []).map(String).filter((k) => KOD_RE.test(k));
         const vid = +d.nu || nu, lista = koder.length ? await hub.plan(vid, koder) : [];
         await hub.tbKlart(lista.map((p) => ({ kod: p.kod, steg: p.steg })), vid);
-        return svar({ ok: true, plan: lista.map((p) => ({ kod: p.kod, steg: p.steg, text: text('tillbaka', p.sprak) })) });
+        return svar({ ok: true, plan: lista.map((p) => ({ kod: p.kod, steg: p.steg, text: text('tillbaka', p.sprak, p.steg) })) });
       }
       return svar({ ok: false, fel: 'okänd adress' }, 404);
     }
@@ -217,14 +249,19 @@ export default {
     if (sok === '/dag') {
       const dag = String(d.dag || '');
       if (!dagOk(dag, nu)) return svar({ ok: false, fel: 'dag' });
+      if (d.slag == null || !Number.isFinite(+d.slag)) return svar({ ok: false, fel: 'slag' });
+      // gamla fält (stjarnor, tips, ledtradar) godtas men används inte
       const p = {
-        dag, stjarnor: heltal(d.stjarnor, 0, 9), tips: heltal(d.tips, 0, 99), ledtradar: heltal(d.ledtradar, 0, 99),
+        dag, slag: heltal(d.slag, 1, 20), par: d.par == null ? null : heltal(d.par, 2, 6), poang: heltal(d.poang, 0, 9),
+        spok: typeof d.spok === 'string' && SPOK_RE.test(d.spok) ? d.spok : null,
         streak: d.streak == null ? null : heltal(d.streak, 0, 99999), rang: d.rang == null ? null : rangRen(d.rang),
+        vecka: isoVecka(dag),
       };
+      p.slut = veckaSlut(p.vecka);
       const r = await hub.dag(id, p, nu);
       if (!r.ok) return svar(r);
-      if (test && d.torr) return svar({ ok: true, push: r.push.map((x) => ({ kod: x.kod, text: text('van', x.sprak, r.namn, p.tips) })) });
-      if (r.push.length) ctx.waitUntil(kompisPush(env, r.namn, p.tips, r.push));
+      if (test && d.torr) return svar({ ok: true, push: r.push.map((x) => ({ kod: x.kod, typ: x.typ, text: text(x.typ, x.sprak, r.namn, p.slag) })) });
+      if (r.push.length) ctx.waitUntil(kompisPush(env, r.namn, p.slag, r.push));
       return svar({ ok: true });
     }
     if (sok === '/bort') return svar(await hub.bort(id));
@@ -235,19 +272,29 @@ export default {
 
 // ---------- Hubben: allt i en SQLite-Durable Object ----------
 // spelare  id (installationens uuid), kod (sex siffror), namn, sprak, tz, token, rang, streak,
-//          sedd (ms, senast hörd), dag + stjarnor/tips/ledtradar/dag_t (senaste dagens fall),
+//          sedd (ms, senast hörd), dag + slag/par/poang/spok/dag_t (senaste dagens hål),
 //          vpush (lokalt datum för senaste kompispush), tb (0/1/2 = skickade kom tillbaka-push), tb_t
 // vanner   (a, b) = två koder, en rad åt varje håll
+// liga     (vecka, id, nr) = med i veckans turnering; nr = ordningen man kom in. Grupp = floor(plats i ordningen / 30),
+//          räknad bland dem som finns kvar (en borttagen installation lämnar ingen lucka).
+// ligadag  (id, dag) → vecka, poang, t: första resultatet per dag. Veckans poäng = summan.
 export class Hub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS spelare (id TEXT PRIMARY KEY, kod TEXT NOT NULL UNIQUE, namn TEXT NOT NULL, sprak TEXT NOT NULL, tz TEXT NOT NULL,
-        token TEXT, rang, streak INTEGER NOT NULL DEFAULT 0, sedd INTEGER NOT NULL, dag TEXT, stjarnor INTEGER, tips INTEGER, ledtradar INTEGER, dag_t INTEGER,
+        token TEXT, rang, streak INTEGER NOT NULL DEFAULT 0, sedd INTEGER NOT NULL, dag TEXT, slag INTEGER, par INTEGER, poang INTEGER, spok TEXT, dag_t INTEGER,
         vpush TEXT, tb INTEGER NOT NULL DEFAULT 0, tb_t INTEGER);
       CREATE INDEX IF NOT EXISTS spelare_sedd ON spelare (sedd);
       CREATE INDEX IF NOT EXISTS spelare_token ON spelare (token);
-      CREATE TABLE IF NOT EXISTS vanner (a TEXT NOT NULL, b TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (a, b));`);
+      CREATE TABLE IF NOT EXISTS vanner (a TEXT NOT NULL, b TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (a, b));
+      CREATE TABLE IF NOT EXISTS liga (vecka TEXT NOT NULL, id TEXT NOT NULL, nr INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (vecka, id));
+      CREATE INDEX IF NOT EXISTS liga_nr ON liga (vecka, nr);
+      CREATE TABLE IF NOT EXISTS ligadag (id TEXT NOT NULL, dag TEXT NOT NULL, vecka TEXT NOT NULL, poang INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, dag));
+      CREATE INDEX IF NOT EXISTS ligadag_vecka ON ligadag (vecka, id);`);
+    // äldre tabell (från Quillmoor-kopian): lägg till kolumnerna som saknas
+    const finns = new Set(this.rader('PRAGMA table_info(spelare)').map((c) => c.name));
+    for (const [k, typ] of [['slag', 'INTEGER'], ['par', 'INTEGER'], ['poang', 'INTEGER'], ['spok', 'TEXT']]) if (!finns.has(k)) this.sql.exec(`ALTER TABLE spelare ADD COLUMN ${k} ${typ}`);
   }
   rader(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
   rad(q, ...a) { return this.rader(q, ...a)[0] || null; }
@@ -271,7 +318,7 @@ export class Hub extends DurableObject {
     if (!r) {
       r = { kod: this.nyKod() };
       this.sql.exec('INSERT INTO spelare (id, kod, namn, sprak, tz, rang, streak, sedd) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        id, r.kod, p.namn || 'Detective', p.sprak || 'en', p.tz || '0', p.rang, p.streak || 0, nu);
+        id, r.kod, p.namn || 'Ranger', p.sprak || 'en', p.tz || '0', p.rang, p.streak || 0, nu);
     } else {
       this.sql.exec(`UPDATE spelare SET namn = COALESCE(?, namn), sprak = COALESCE(?, sprak), tz = COALESCE(?, tz), rang = COALESCE(?, rang),
         streak = COALESCE(?, streak), sedd = ?, tb = 0, tb_t = NULL WHERE id = ?`, p.namn, p.sprak, p.tz, p.rang, p.streak, nu, id);
@@ -284,10 +331,10 @@ export class Hub extends DurableObject {
   }
   antal(kod) { return this.rad('SELECT COUNT(*) AS n FROM vanner WHERE a = ?', kod).n; }
   lista(kod, dag, nu) {
-    return this.rader(`SELECT s.kod, s.namn, s.rang, s.streak, s.dag, s.stjarnor, s.tips, s.ledtradar, s.dag_t, s.sedd
+    return this.rader(`SELECT s.kod, s.namn, s.rang, s.streak, s.dag, s.slag, s.par, s.poang, s.spok, s.dag_t, s.sedd
       FROM vanner v JOIN spelare s ON s.kod = v.b WHERE v.a = ? ORDER BY v.t`, kod).map((s) => ({
       kod: s.kod, namn: s.namn, rang: s.rang ?? null, streak: s.streak,
-      idag: s.dag && s.dag === dag ? { stjarnor: s.stjarnor, tips: s.tips, ledtradar: s.ledtradar, t: s.dag_t } : null,
+      idag: s.dag && s.dag === dag ? { slag: s.slag, par: s.par, poang: s.poang, spok: s.spok, t: s.dag_t } : null,
       inne: nu - s.sedd < INNE,
     }));
   }
@@ -318,28 +365,60 @@ export class Hub extends DurableObject {
     const jag = this.jag(id, nu);
     if (!jag) return { ok: false, fel: 'id' };
     this.sql.exec('UPDATE spelare SET streak = COALESCE(?, streak), rang = COALESCE(?, rang) WHERE id = ?', p.streak, p.rang, id);
+    // veckoligan: första resultatet per dag räknas, även om det kommer i otakt (köat utan nät). Stängd efter söndag 20:00 UTC.
+    if (nu < p.slut && !this.rad('SELECT 1 AS x FROM ligadag WHERE id = ? AND dag = ?', id, p.dag)) {
+      this.sql.exec('INSERT INTO ligadag (id, dag, vecka, poang, t) VALUES (?, ?, ?, ?, ?)', id, p.dag, p.vecka, p.poang, nu);
+      this.sql.exec(`INSERT OR IGNORE INTO liga (vecka, id, nr, t) SELECT ?, ?, COALESCE(MAX(nr) + 1, 0), ? FROM liga WHERE vecka = ?`, p.vecka, id, nu, p.vecka);
+    }
     if (jag.dag && p.dag <= jag.dag) return { ok: true, namn: jag.namn, push: [] };
-    this.sql.exec('UPDATE spelare SET dag = ?, stjarnor = ?, tips = ?, ledtradar = ?, dag_t = ? WHERE id = ?', p.dag, p.stjarnor, p.tips, p.ledtradar, nu, id);
+    this.sql.exec('UPDATE spelare SET dag = ?, slag = ?, par = ?, poang = ?, spok = ?, dag_t = ? WHERE id = ?', p.dag, p.slag, p.par, p.poang, p.spok, nu, id);
     const push = [];
-    for (const f of this.rader(`SELECT s.id, s.kod, s.token, s.sprak, s.tz, s.dag, s.vpush FROM vanner v JOIN spelare s ON s.kod = v.b
+    for (const f of this.rader(`SELECT s.id, s.kod, s.token, s.sprak, s.tz, s.dag, s.slag, s.vpush FROM vanner v JOIN spelare s ON s.kod = v.b
       WHERE v.a = ? AND s.token IS NOT NULL`, jag.kod)) {
-      if (f.dag && f.dag >= p.dag) continue;          // har redan löst dagens fall
+      let typ = 'van';                                // har inte spelat dagens hål
+      if (f.dag === p.dag) {                          // har spelat: bara om vi slog kompisen
+        if (f.slag == null || p.slag >= f.slag) continue;
+        typ = 'slagen';
+      } else if (f.dag && f.dag > p.dag) continue;    // kompisen är redan på nästa dag (annan tidszon)
       const l = lokal(nu, f.tz);
       if (l.h < 8 || l.h >= 22) continue;             // tysta timmar 22–08 hos mottagaren
       if (f.vpush === l.dag) continue;                // högst en kompispush per mottagare och dag
       this.sql.exec('UPDATE spelare SET vpush = ? WHERE id = ?', l.dag, f.id);
-      push.push({ kod: f.kod, token: f.token, sprak: f.sprak });
+      push.push({ kod: f.kod, token: f.token, sprak: f.sprak, typ });
     }
     return { ok: true, namn: jag.namn, push };
+  }
+  // veckoturneringen: min grupp (30 åt gången i den ordning man kom in) och dess tabell
+  liga(id, vecka, nu) {
+    const jag = this.jag(id, nu);
+    const v = vecka || isoVecka(lokal(nu, jag ? jag.tz : '0').dag);
+    const tom = { vecka: v, grupp: null, slut: veckaSlut(v), rader: [], plats: null };
+    if (!jag) return { ok: false, fel: 'id', ...tom };
+    const m = this.rad('SELECT nr FROM liga WHERE vecka = ? AND id = ?', v, id);
+    if (!m) return tom;
+    const grupp = Math.floor(this.rad('SELECT COUNT(*) AS n FROM liga WHERE vecka = ? AND nr < ?', v, m.nr).n / LIGA);
+    const rader = this.rader(`SELECT l.id, s.kod, s.namn, COALESCE(SUM(d.poang), 0) AS poang, COUNT(d.dag) AS dagar, MAX(d.t) AS sist, l.nr
+      FROM liga l JOIN spelare s ON s.id = l.id LEFT JOIN ligadag d ON d.id = l.id AND d.vecka = l.vecka
+      WHERE l.vecka = ? AND l.nr IN (SELECT nr FROM liga WHERE vecka = ? ORDER BY nr LIMIT ? OFFSET ?)
+      GROUP BY l.id ORDER BY poang DESC, dagar DESC, sist, l.nr`, v, v, LIGA, grupp * LIGA)
+      .map((r) => ({ kod: r.kod, namn: r.namn, poang: r.poang, dagar: r.dagar, jag: r.id === id }));
+    const i = rader.findIndex((r) => r.jag);
+    return { vecka: v, grupp, slut: tom.slut, rader, plats: i < 0 ? null : i + 1 };
   }
   bort(id) {
     const r = this.rad('SELECT kod FROM spelare WHERE id = ?', id);
     if (r) { this.sql.exec('DELETE FROM vanner WHERE a = ? OR b = ?', r.kod, r.kod); this.sql.exec('DELETE FROM spelare WHERE id = ?', id); }
+    this.sql.exec('DELETE FROM liga WHERE id = ?', id); this.sql.exec('DELETE FROM ligadag WHERE id = ?', id);
     return { ok: true };
   }
   glomToken(tokens) { for (const t of tokens) this.sql.exec('UPDATE spelare SET token = NULL WHERE token = ?', t); }
-  // installationer som varit tysta i ett halvår glöms helt (vi sparar inte mer än funktionen kräver)
+  // installationer som varit tysta i ett halvår glöms helt (vi sparar inte mer än funktionen kräver),
+  // och ligorna glöms efter ~5 veckor
   rensa(nu) {
+    const gammal = isoVecka(new Date(nu - LIGA_KVAR).toISOString().slice(0, 10));
+    this.sql.exec('DELETE FROM liga WHERE vecka < ?', gammal); this.sql.exec('DELETE FROM ligadag WHERE vecka < ?', gammal);
+    this.sql.exec('DELETE FROM liga WHERE id IN (SELECT id FROM spelare WHERE sedd < ?)', nu - GLOM);
+    this.sql.exec('DELETE FROM ligadag WHERE id IN (SELECT id FROM spelare WHERE sedd < ?)', nu - GLOM);
     this.sql.exec('DELETE FROM vanner WHERE a IN (SELECT kod FROM spelare WHERE sedd < ?) OR b IN (SELECT kod FROM spelare WHERE sedd < ?)', nu - GLOM, nu - GLOM);
     this.sql.exec('DELETE FROM spelare WHERE sedd < ?', nu - GLOM);
   }

@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../server"
 export CLOUDFLARE_API_TOKEN="$(tr -d '\r\n ' < /c/Users/palss/.secrets/cloudflare-workers.txt)"
 [ -d node_modules ] || npm install --no-audit --no-fund > /dev/null 2>&1
 export CLOUDFLARE_ACCOUNT_ID="$(npx wrangler whoami 2>/dev/null | grep -oE '[0-9a-f]{32}' | head -1)"
-npx wrangler deploy 2>&1 | grep -vE "^\s*$" | tail -8
+npx wrangler deploy 2>&1 | grep -vE "^\s*$" | tail -15
 if [ "${1:-}" = "--secrets" ]; then
   tr -d '\r' < /c/Users/palss/Downloads/AuthKey_LSUKCX663J.p8 | npx wrangler secret put APNS_KEY > /dev/null && echo "APNS_KEY satt"
   TESTFIL=/c/Users/palss/.secrets/pines-test.txt

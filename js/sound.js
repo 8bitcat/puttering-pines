@@ -1,4 +1,4 @@
-// Ljudet. Filerna i audio/sfx och audio/music görs av vår lokala AI (ACE-Step + Stable Audio, ai-ljud/qm_kedja.sh).
+// Ljudet. Filerna i audio/sfx och audio/music görs av vår lokala AI (ACE-Step + Stable Audio, ai-ljud/pines_kedja.sh).
 // Saknas en fil spelas en enkel syntton i stället, så att varje tryck alltid hörs. Musik och ljud slås av var för sig.
 const KEY = 'pines.ljud';
 const S = (() => { try { return { music: true, sfx: true, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { music: true, sfx: true }; } })();
@@ -7,8 +7,8 @@ export const soundOn = () => S.sfx, musicOn = () => S.music;
 
 let ac = null, master = null, musicGain = null, ambGain = null;
 const bufs = new Map(), missing = new Set();
-const SFX = ['klick', 'tick', 'oppna', 'stang', 'sida', 'fel', 'knack', 'ledtrad', 'lupp', 'nal', 'trad', 'motsagelse', 'anklaga', 'lost', 'miss', 'rang', 'stampel', 'sigill', 'kop', 'gava', 'streak', 'trofe', 'dimtuta', 'steg', 'mummel_lag', 'mummel_mellan', 'mummel_hog', 'amb_natt', 'amb_inne', 'amb_hamn'];
-const MUSIC = ['meny', 'utredning', 'forhor'];
+const SFX = ['klick', 'oppna', 'stang', 'fel', 'slag', 'slag_hard', 'studs_tra', 'studs_sten', 'plopp', 'vatten', 'sand', 'stam', 'bro', 'studsplatta', 'poang', 'birdie', 'hio', 'bogey', 'jubel', 'mossa_glad', 'mossa_oj', 'kotte', 'kop', 'gava', 'laga', 'upplast', 'streak', 'trofe', 'amb_skog', 'amb_back'];
+const MUSIC = ['meny', 'bana'];
 
 function ctxOk() {
   if (!ac) {
@@ -37,14 +37,14 @@ export function preload() { if (!ctxOk()) return; for (const n of SFX) loadBuf(`
 
 // reservljud: korta synttoner. [vågform, frekvenser, längd per ton, styrka]
 const SYN = {
-  klick: ['square', [900], 0.03, 0.05], tick: ['square', [1400], 0.02, 0.04], oppna: ['triangle', [330, 440], 0.05, 0.08], stang: ['triangle', [440, 330], 0.05, 0.08],
-  sida: ['triangle', [600, 500], 0.03, 0.05], fel: ['square', [140], 0.12, 0.08], knack: ['square', [110, 0, 110, 0, 110], 0.07, 0.12],
-  ledtrad: ['triangle', [659, 784, 988, 1319], 0.09, 0.12], lupp: ['sine', [880, 1175, 1568, 2093], 0.07, 0.1], nal: ['square', [300], 0.03, 0.08],
-  trad: ['triangle', [392, 587], 0.06, 0.09], motsagelse: ['square', [311, 233], 0.12, 0.08], anklaga: ['sawtooth', [147, 147, 220], 0.12, 0.1],
-  lost: ['triangle', [523, 659, 784, 1047, 1319], 0.12, 0.13], miss: ['sawtooth', [233, 196, 147], 0.18, 0.07], rang: ['triangle', [392, 523, 659, 784, 1047, 1319], 0.12, 0.13],
-  stampel: ['square', [90], 0.1, 0.14], sigill: ['square', [120, 80], 0.07, 0.1], kop: ['triangle', [1047, 1319, 1568], 0.08, 0.1], gava: ['triangle', [523, 784, 1047, 1568], 0.08, 0.11],
-  streak: ['sawtooth', [220, 330, 494], 0.09, 0.07], trofe: ['triangle', [784, 1047, 1568], 0.1, 0.1], dimtuta: ['sawtooth', [98], 1.2, 0.06], steg: ['square', [120, 0, 100], 0.06, 0.05],
-  mummel_lag: ['square', [150, 130, 160], 0.05, 0.05], mummel_mellan: ['square', [260, 300, 240], 0.05, 0.05], mummel_hog: ['square', [420, 480, 400], 0.04, 0.05],
+  klick: ['square', [900], 0.03, 0.05], oppna: ['triangle', [330, 440], 0.05, 0.08], stang: ['triangle', [440, 330], 0.05, 0.08], fel: ['square', [140], 0.12, 0.08],
+  slag: ['square', [520], 0.03, 0.1], slag_hard: ['square', [700, 300], 0.03, 0.12], studs_tra: ['triangle', [180], 0.05, 0.12], studs_sten: ['square', [900], 0.025, 0.07],
+  plopp: ['triangle', [660, 330, 220], 0.06, 0.14], vatten: ['sawtooth', [200, 120, 80], 0.08, 0.06], sand: ['square', [90], 0.08, 0.06], stam: ['triangle', [120, 100, 140], 0.1, 0.08],
+  bro: ['square', [220, 0, 220, 0, 220], 0.03, 0.05], studsplatta: ['sine', [300, 600], 0.06, 0.12], poang: ['triangle', [880, 1175], 0.07, 0.09],
+  birdie: ['triangle', [523, 659, 784, 1047, 1319], 0.1, 0.12], hio: ['triangle', [392, 523, 659, 784, 1047, 1319, 1568], 0.1, 0.13], bogey: ['triangle', [392, 330, 262], 0.14, 0.08],
+  jubel: ['square', [880, 990, 1100, 990, 1175], 0.05, 0.05], mossa_glad: ['square', [990, 1320], 0.05, 0.05], mossa_oj: ['triangle', [660, 440], 0.09, 0.06],
+  kotte: ['triangle', [1047, 1319], 0.05, 0.08], kop: ['triangle', [1047, 1319, 1568], 0.08, 0.1], gava: ['triangle', [523, 784, 1047, 1568], 0.08, 0.11],
+  laga: ['square', [160, 0, 160, 0, 200], 0.06, 0.1], upplast: ['sine', [880, 1175, 1568, 2093], 0.07, 0.1], streak: ['sawtooth', [220, 330, 494], 0.09, 0.07], trofe: ['triangle', [784, 1047, 1568], 0.1, 0.1],
 };
 function synth(name, vol) {
   const d = SYN[name]; if (!d) return;
@@ -65,22 +65,9 @@ export function play(name, vol = 1, rate = 1) {
   src.buffer = b; src.playbackRate.value = rate; g.gain.value = vol;
   src.connect(g); g.connect(master); src.start();
 }
-// figurens röst när texten skrivs fram: ett kort mummel i figurens tonläge
-let lastBlip = 0;
-export function blip(pitch = 'mellan') {
-  if (!S.sfx || !ctxOk()) return;
-  const now = performance.now();
-  if (now - lastBlip < 70) return;
-  lastBlip = now;
-  const f = ({ lag: 150, mellan: 250, hog: 380 })[pitch] || 250;
-  const o = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime;
-  o.type = 'square'; o.frequency.value = f * (0.9 + Math.random() * 0.25);
-  g.gain.setValueAtTime(0.028, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.05);
-  o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.06);
-}
 
 // musik och bakgrundsljud: en slinga i taget av varje, mjuk övergång
-const loops = { music: { name: null, src: null, gain: () => musicGain, vol: 0.34 }, amb: { name: null, src: null, gain: () => ambGain, vol: 0.3 } };
+const loops = { music: { name: null, src: null, gain: () => musicGain, vol: 0.32 }, amb: { name: null, src: null, gain: () => ambGain, vol: 0.28 } };
 async function setLoop(kind, name, path) {
   const L = loops[kind];
   if (L.name === name) return;
@@ -104,5 +91,5 @@ export function setMusic(on) { S.music = !!on; persist(); if (ac) musicGain.gain
 export function setSfx(on) { S.sfx = !!on; persist(); if (ac) ambGain.gain.setTargetAtTime(on && loops.amb.src ? loops.amb.vol : 0, ac.currentTime, 0.2); }
 // iOS: ljudet får starta först efter ett tryck
 export function unlock() { if (ctxOk()) preload(); }
-document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend().catch(() => {}); else ac.resume().catch(() => {}); });
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend().catch(() => {}); else ac.resume().catch(() => {}); });
 export const _sound = { SFX, MUSIC };
