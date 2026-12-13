@@ -56,8 +56,9 @@ for (const lang of SPRAK) for (const enh of ENHETER) {
   await ev(() => { const q = window.__pp; q.S.club = 'kvist'; q.playHole(q.HOLES.find((h) => h.id === 'b4')); });
   await pg.waitForTimeout(2000);
   const b = await ev(() => { const P = window.__pp._play(); return { x: P.ball.x, y: P.ball.y }; });
-  const sol = solve(hole('b4'));
-  const [a0, p0] = sol.shots[0];
+  // siktet mot flaggan med lagom kraft (bara för bilden, slaget släpps inte)
+  const cup = await ev(() => { const P = window.__pp._play(); return { x: P.C.cup.x, y: P.C.cup.y }; });
+  const a0 = Math.atan2(cup.y - b.y, cup.x - b.x), p0 = 0.62;
   const s0 = await toPx(V.W / 2, V.H / 2), s1 = await toPx(V.W / 2 - Math.cos(a0) * 80 * p0, V.H / 2 - Math.sin(a0) * 80 * p0);
   await pg.mouse.move(s0[0], s0[1]); await pg.mouse.down(); await pg.mouse.move(s1[0], s1[1], { steps: 8 });
   await bild(300);
