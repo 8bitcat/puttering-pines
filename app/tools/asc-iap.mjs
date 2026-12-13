@@ -17,7 +17,7 @@ const HAR = path.dirname(fileURLToPath(import.meta.url)), STORE = path.join(HAR,
 const ISS = '08e19ca3-bbeb-4a09-8096-06f1e3eb6e4b', KID = '94H7H2CY53', APP = '6846880556';   // Puttering Pines
 const KEYFILE = 'C:/Users/palss/Downloads/AuthKey_94H7H2CY53.p8';
 const BILD = path.join(STORE, 'iap', 'granskning.jpg');   // butiken i spelet, iPhone 2208×1242 (tools/iap-bild.mjs)
-const REVIEW = 'Open the shop with the market-stall button in the bottom row of the start screen (the first case, about 3 minutes, must be finished once to reach the start screen). Detective License: unlocks every case file (The Harbor now, later districts when they are released), the archive of earlier daily cases (start screen, office button, Archive) and adds 3 magnifying glasses every week. Case File: The Harbor: 10 hand-made cases, opened from CASE FILES on the start screen, then The Harbor on the map. Pouch of Magnifying Glasses: 8 hints; a hint is used with the magnifying-glass button at the top right inside a case. Restore purchases is in the shop and in the settings.';
+const REVIEW = 'Open the shop with the bag button (third round button in the bottom row of the start screen; the first hole, about one minute, must be finished once to reach the start screen). Season Pass: doubles all pinecones earned from now on, unlocks the season balls (Ghost Ball, Toadstool Ball) and trails (Sparks, Bubbles) in the Ranger\'s Shed (shop, Ranger\'s Shed button) and the archive of earlier daily holes (Today\'s hole, Archive). Ranger\'s Bag: the Root Hook club (slopes pull 40% less; choose it with the club button at the bottom left while playing), three balls (Cone, Moss, Ember) and 300 pinecones. Pinecone Pouch: 150 pinecones, used to repair parts of the park on the park map and to buy items in the Ranger\'s Shed. Restore purchases is in the shop and in the settings. The daily hole and the weekly cup are always played with the free Old Putter.';
 const key = fs.readFileSync(KEYFILE, 'utf8');
 const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
 function jwt() {
@@ -43,12 +43,12 @@ const tyst404 = (pr) => pr.catch((e) => { if (e.status === 404) return null; thr
 // ---------- köpen (1.0, val B 2026-12-13; innehållet som i js/kop.js PRODUCTS). Namn ≤ 30, beskrivning ≤ 45 tecken. ----------
 const PFX = 'io.eightbitcat.putteringpines.';
 const PRODUKTER = [
-  { sku: PFX + 'license', typ: 'NON_CONSUMABLE', usd: 6.99, loc: {
-    'en-US': ['Detective License', 'All case files, archive, weekly hints'], sv: ['Detektivlicensen', 'Alla fallmappar, arkivet, luppar varje vecka'] } },
-  { sku: PFX + 'harbor', typ: 'NON_CONSUMABLE', usd: 2.99, loc: {
-    'en-US': ['Case File: The Harbor', 'Ten hand-made cases by the quay'], sv: ['Fallmapp: Hamnen', 'Tio handgjorda fall vid kajen'] } },
-  { sku: PFX + 'lupps8', typ: 'CONSUMABLE', usd: 1.99, loc: {
-    'en-US': ['Pouch of Magnifying Glasses', '8 hints for when you are stuck'], sv: ['Luppask', '8 tips när du kört fast'] } },
+  { sku: PFX + 'sasong', typ: 'NON_CONSUMABLE', usd: 6.99, loc: {
+    'en-US': ['Season Pass', 'Double pinecones, season balls, archive'], sv: ['Säsongskort', 'Dubbla kottar, säsongsbollar, arkivet'] } },
+  { sku: PFX + 'vaska', typ: 'NON_CONSUMABLE', usd: 4.99, loc: {
+    'en-US': ['Ranger\'s Bag', 'Root Hook club, 3 balls, 300 pinecones'], sv: ['Banvaktens väska', 'Rotkroken, 3 bollar och 300 kottar'] } },
+  { sku: PFX + 'kottpase', typ: 'CONSUMABLE', usd: 1.99, loc: {
+    'en-US': ['Pinecone Pouch', '150 pinecones to repair the park'], sv: ['Kottpåse', '150 kottar för att laga parken'] } },
 ];
 for (const P of PRODUKTER) {
   P.namn = P.loc['en-US'][0];   // referensnamnet i App Store Connect

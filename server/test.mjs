@@ -16,7 +16,9 @@ let fel = 0;
 const check = (ok, what) => { console.log((ok ? 'OK   ' : 'FEL  ') + what); if (!ok) fel++; };
 
 const H = 3600e3, DAG = 24 * H;
-const nu = Date.now(), utcH = new Date(nu).getUTCHours(), idag = new Date(nu).toISOString().slice(0, 10);
+const nu = Date.now(), utcH = new Date(nu).getUTCHours();
+// söndag efter 20:00 UTC är veckans turnering stängd: spela då «i morgon» (servern godtar UTC-dagen ± 1)
+const stangd = new Date(nu).getUTCDay() === 0 && utcH >= 20, idag = new Date(nu + (stangd ? DAG : 0)).toISOString().slice(0, 10);
 const TZ_DAG = (utcH - 12) * 60;                       // klockan är 12 hos mottagaren
 const TZ_NATT = (utcH - (utcH >= 11 ? 23 : 2)) * 60;    // klockan är 23 eller 02 hos mottagaren
 const tok = () => crypto.randomBytes(32).toString('hex');

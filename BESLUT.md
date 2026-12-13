@@ -13,4 +13,8 @@
 - 2026-12-14 Guiden: 6 steg. Steg 1 på första hålet (dra bakåt, släpp), steg 3–6 på startskärmen (Spela, parkkartan, dagens hål, dagens gåva). Kan hoppas över och visas igen under Inställningar → Visa guiden igen.
 - 2026-12-14 Kategori i App Store: Games → Sports, Casual. Undertitel «Cozy forest mini golf» / «Mysig minigolf i skogen».
 - 2026-12-14 Appikonen: egen pixelkonst ritad i tools/ikon.py (solnedgång, granar, boll, flagga, mossgubbe), 1024×1024 RGB utan alfakanal.
+- 2026-12-14 Ljudet (job-000028) står 13:e i GPU-kön, ungefär 11 timmar bort. 1.0 byggs och skickas in nu med spelets syntetiska reservljud (sound.js). AI-ljudet läggs in med självuppdateringen (tools/slapp.mjs, OTA) så fort kön har kört, och följer med i nästa bygge. Inget i App Store-texterna lovar ljudet.
+- 2026-12-14 Backarna drar svagare än friktionen (95 mot 120), så en boll rullar aldrig baklänges i en backe. Det får vara så i 1.0: alla 27 hål och dagens hål är provade av boten med just de värdena.
+- 2026-12-14 Köpen skapade i App Store Connect (asc-iap.mjs allt): sasong, vaska, kottpase, READY_TO_SUBMIT, utan Kina. App Privacy: User ID + Gameplay Content (kompisservern, appens funktion) och Product Interaction + Device ID (statistik), inget kopplat till användaren, ingen spårning.
+- 2026-12-14 GitHub-repot 8bitcat/puttering-pines är publikt (krävs för Pages: integritetssidan, supportsidan och självuppdateringen), som Quillmoor.
 - 2026-12-14 Bygget behåller iPad (TARGETED_DEVICE_FAMILY 1,2, som Quillmoor), så App Store-bilderna görs för iPhone 6,9", 6,5" och iPad 13".

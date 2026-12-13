@@ -10,7 +10,7 @@ const APP = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(AP
 fs.rmSync(WWW, { recursive: true, force: true });
 fs.mkdirSync(WWW, { recursive: true });
 for (const f of ['index.html', 'js', 'img', 'audio', 'assets']) {
-  if (!fs.existsSync(path.join(ROOT, f))) { if (f === 'audio' || f === 'img') continue; throw new Error(`saknas i spelet: ${f}`); }
+  if (!fs.existsSync(path.join(ROOT, f))) { if (f === 'audio' || f === 'img' || f === 'assets') continue; throw new Error(`saknas i spelet: ${f}`); }
   fs.cpSync(path.join(ROOT, f), path.join(WWW, f), { recursive: true, filter: (src) => !/README\.md$/.test(src) && !/[\\/]_preview([\\/]|$)/.test(src) && !/manifest-(a|b)\.json\.bak$/.test(src) });
 }
 if (fs.existsSync(path.join(ROOT, 'privacy.html'))) fs.copyFileSync(path.join(ROOT, 'privacy.html'), path.join(WWW, 'privacy.html'));
