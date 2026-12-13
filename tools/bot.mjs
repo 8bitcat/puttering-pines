@@ -66,7 +66,7 @@ export function lint(h) {
   return err;
 }
 
-if (import.meta.url ===`file:///${process.argv[1].replace(/\\/g, '/')}` || process.argv[1]?.endsWith('bot.mjs')) {
+if (process.argv[1]?.replace(/\\/g, '/').endsWith('tools/bot.mjs')) {
   const args = process.argv.slice(2);
   let list;
   if (args[0] === '--dagens') {

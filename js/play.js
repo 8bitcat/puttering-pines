@@ -252,7 +252,7 @@ function hud(c, topH, botH) {
     text(c, tip, mx + mw / 2, by + 20, { align: 'c', color: PAL.cr2 });
   }
   // nytt på det här hålet
-  if (P.tip && !P.done) {
+  if (P.tip && !P.done && G.guide !== 1) {
     const tw = Math.min(w - 24, 220), tx = Math.round(V.W / 2 - tw / 2), th = 30, ty = by - th - 6;
     panel(c, tx, ty, tw, th, 'birch');
     icon(c, 'info', tx + 4, ty + 6);
@@ -266,8 +266,8 @@ function guideBubble(c, msg, y) {
   const tw = Math.min(V.cw - 24, 220), tx = Math.round(V.W / 2 - tw / 2), th = 26;
   panel(c, tx, y, tw, th, 'birch');
   draw(c, SPR.mossa(), tx + 2, y + 5);
-  para(c, msg, tx + 20, y + 4, tw - 50, { color: PAL.for1 });
-  button(c, tx + tw - 28, y + 5, 24, 16, L(['Skip', 'Hoppa']), () => G.guideSkip?.(), { kind: 'cream' });
+  para(c, msg, tx + 20, y + 4, tw - 60, { color: PAL.for1 });
+  button(c, tx + tw - 38, y + 5, 34, 16, L(['Skip', 'Hoppa']), () => G.guideSkip?.(), { kind: 'cream' });
 }
 export const _play = () => P;
 export const _shoot = (a, p) => { if (P && !P.ball.moving && !P.done) doShot(a, p); };   // för proven (tools/shot.mjs)

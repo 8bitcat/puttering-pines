@@ -8,17 +8,23 @@ const isWater = (ch) => ch === 'w';
 const MARGIN = 40;   // skog runt banan (syns när skärmen är bredare än banan)
 
 export function bake(C) {
-  const W = C.w + MARGIN * 2, H = C.h + MARGIN * 2;
+  // skogen räcker till hela skärmen även när banan är kort (iPhone hög, iPad bred), i hela rutor
+  const M = Math.max(MARGIN, Math.ceil(Math.max((760 - C.h) / 2, (460 - C.w) / 2) / TILE) * TILE);
+  const W = C.w + M * 2, H = C.h + M * 2;
   const k = document.createElement('canvas'); k.width = W; k.height = H;
   const g = k.getContext('2d');
   const px = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
   const at = (x, y) => C.at(x, y);
-  // skogsbotten överallt
+  // skogsbotten överallt (ImageData: en halv miljon punkter går fort så)
+  const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const F = [rgb(PAL.for1), rgb(PAL.for2), rgb(PAL.for0), rgb(PAL.for3)];
+  const id = g.createImageData(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const h = hash2(x, y, 3);
-    px(x, y, h % 9 === 0 ? PAL.for2 : h % 37 === 0 ? PAL.for0 : h % 53 === 0 ? PAL.for3 : PAL.for1);
+    const h = hash2(x, y, 3), f = F[h % 9 === 0 ? 1 : h % 37 === 0 ? 2 : h % 53 === 0 ? 3 : 0], i = (y * W + x) * 4;
+    id.data[i] = f[0]; id.data[i + 1] = f[1]; id.data[i + 2] = f[2]; id.data[i + 3] = 255;
   }
-  const O = MARGIN;
+  g.putImageData(id, 0, 0);
+  const O = M;
   // marken ruta för ruta
   for (let ty = 0; ty < C.rows; ty++) for (let tx = 0; tx < C.cols; tx++) {
     const ch = at(tx, ty), X = O + tx * TILE, Y = O + ty * TILE;
@@ -138,7 +144,8 @@ export function bake(C) {
   }
   // skogen runt banan: granar på skogsrutor som inte gränsar till banan
   const trees = [];
-  for (let ty = -5; ty < C.rows + 5; ty++) for (let tx = -5; tx < C.cols + 5; tx++) {
+  const MT = M / TILE + 1;
+  for (let ty = -MT; ty < C.rows + MT; ty++) for (let tx = -MT; tx < C.cols + MT; tx++) {
     let ok = true;
     for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) if (C.at(tx + dx, ty + dy) !== '#' || (tx + dx >= 0 && ty + dy >= 0 && tx + dx < C.cols && ty + dy < C.rows && C.at(tx + dx, ty + dy) !== '#')) ok = C.at(tx + dx, ty + dy) === '#';
     if (!ok) continue;
@@ -149,7 +156,7 @@ export function bake(C) {
   trees.sort((a, b) => a[1] - b[1]);
   const gran = SPR.gran();
   for (const [x, y, h] of trees) { if (h % 5 === 0) fern(g, x + 4, y + 8); else if (gran) draw(g, gran, x - 4, y - 8, h % 2 === 0); }
-  return { canvas: k, ox: MARGIN, oy: MARGIN };
+  return { canvas: k, ox: M, oy: M };
 }
 function boulder(g, x, y, h) {
   const rows = ['..kkkkk...', '.kSssssk..', 'kSsssssSk.', 'kssSsssSk.', 'kssssssSSk', 'kSsssSSSSk', '.kSSSSSSk.', '..kkkkkk..'];

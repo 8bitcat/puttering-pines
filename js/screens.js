@@ -58,7 +58,8 @@ function skyCanvas(w, h) {
 }
 export function drawHome(c, dt) {
   const x = V.cx, w = V.cw, t = G.t;
-  const ph = 178, py = V.H - V.bot - ph - 4, horizon = Math.max(V.top + 70, py - 46);
+  const ph = 178, py = V.H - V.bot - ph - 4, logoBot = V.top + 56;
+  const horizon = Math.round(Math.max(logoBot + 40, Math.min(py - 46, logoBot + (py - logoBot) * 0.42)));
   c.drawImage(skyCanvas(V.W, horizon + 10), 0, 0);
   // sol, kullar och granar i tre lager
   glow(c, V.W * 0.7, horizon - 6, 30, '#ffcf86', 1.6);
@@ -74,14 +75,31 @@ export function drawHome(c, dt) {
   rect(c, 0, gy, V.W, py - gy + 8, PAL.gr1);
   for (let yy = gy; yy < py + 8; yy += 2) for (let xx = (yy >> 1) % 4; xx < V.W; xx += 4 + (hash2(xx, yy) % 5)) rect(c, xx, yy, 1, 1, PAL.gr2);
   rect(c, 0, gy, V.W, 1, PAL.gr3);
-  const fl = SPR.flagga(), fx = x + w - 70, fy = gy + 4;
-  drawScaled(c, fl, fx, fy - 18, 2, Math.floor(t * 2) % 2 === 0);
+  // en liten green med klippta ränder mitt på ängen
+  const mh = py - gy, gcx = V.W / 2, gcy = gy + Math.round(mh * 0.55), grx = Math.min(w * 0.42, 96), gry = Math.max(10, Math.min(mh * 0.32, 34));
+  for (let yy = -gry; yy <= gry; yy++) {
+    const half = Math.round(grx * Math.sqrt(1 - (yy / gry) ** 2));
+    for (let xx = -half; xx <= half; xx++) rect(c, gcx + xx, gcy + yy, 1, 1, (Math.floor((xx + 200) / 8) % 2) ? PAL.gr3 : PAL.gr2);
+    rect(c, gcx - half - 1, gcy + yy, 1, 1, PAL.gr0); rect(c, gcx + half + 1, gcy + yy, 1, 1, PAL.gr0);
+  }
+  // stenar och ormbunkar i kanten
+  for (let i = 0; i < 9; i++) { const h = hash2(i, 7, 11), sx = (h % V.W), sy = gy + 4 + ((h >> 9) % Math.max(4, mh - 10)); if (Math.abs(sx - gcx) < grx + 8 && Math.abs(sy - gcy) < gry + 6) continue; if (h % 3) { rect(c, sx, sy, 4, 2, PAL.st2); rect(c, sx, sy, 3, 1, PAL.st0); } else for (let k = 0; k < 4; k++) { rect(c, sx - k, sy - k, 1, 1, PAL.for4); rect(c, sx + k, sy - k, 1, 1, PAL.for4); } }
+  const hx = Math.round(gcx + grx * 0.45), hy = gcy - 2;
+  rect(c, hx - 3, hy - 1, 7, 3, PAL.for0); rect(c, hx - 2, hy - 2, 5, 5, PAL.for0);
+  const fl = SPR.flagga();
+  draw(c, fl, hx - 2, hy - 15, Math.floor(t * 2) % 2 === 0);
   const vakt = SPR.vakt();
-  drawScaled(c, vakt, x + 30, gy - 12, 2);
-  drawBall(c, x + 70 + Math.round(Math.max(0, (t % 6) - 3) * 18), gy + 14, S.ball, 1, 2);
-  const m1 = Math.floor(t * 3) % 6 < 2;
-  drawScaled(c, m1 ? SPR.mossaHopp() : SPR.mossa(), fx + 30, gy - 2, 1.5 | 0 || 1);
-  drawScaled(c, SPR.mossa(), fx - 22, gy + 4, 1, true);
+  const vx = Math.round(gcx - grx * 0.7), vy = gcy - 12;
+  rect(c, vx + 3, vy + 15, 10, 2, PAL.shadow); draw(c, vakt, vx, vy);
+  // bollen rullar mot hålet och sjunker, om och om igen (6 s)
+  const k = (t % 6) / 6, bx0 = vx + 18, rollK = Math.min(1, k / 0.55), ease = 1 - (1 - rollK) ** 2;
+  if (k < 0.6) drawBall(c, Math.round(bx0 + (hx - bx0) * ease), Math.round(gcy + 4 + (hy - gcy - 4) * ease), S.ball);
+  const cheer = k > 0.6 && k < 0.85;
+  drawScaled(c, cheer && Math.floor(t * 6) % 2 ? SPR.mossaHopp() : SPR.mossa(), hx + 14, gcy - 4, 1);
+  drawScaled(c, cheer && Math.floor(t * 6 + 1) % 2 ? SPR.mossaHopp() : SPR.mossa(), hx - 30, gcy + gry - 12, 1, true);
+  if (cheer) for (let i = 0; i < 6; i++) { const a = i * 1.05 + t * 2, r = 8 + (k - 0.6) * 60; rect(c, hx + Math.cos(a) * r, hy - 6 + Math.sin(a) * r * 0.6, 1, 1, [PAL.au1, PAL.cr0, PAL.gr4][i % 3]); }
+  // eldflugor över ängen
+  for (let i = 0; i < 7; i++) { const h = hash2(i, 3, 9), fx2 = (h % V.W) + Math.sin(t * 0.7 + i) * 6, fy2 = gy - 8 + ((h >> 8) % Math.max(8, mh)) + Math.cos(t * 0.9 + i * 2) * 4; if (Math.sin(t * 2 + i * 1.7) > 0.2) rect(c, fx2, fy2, 1, 1, '#d8ff7a'); }
   // loggan på en hängande träskylt
   const ly = V.top + 8, lw = Math.min(w - 16, 200), lx = Math.round(V.W / 2 - lw / 2), bob = Math.round(Math.sin(t * 1.3) * 1.2);
   rect(c, lx + 16, ly - 8, 1, 10 + bob, PAL.wd4); rect(c, lx + lw - 17, ly - 8, 1, 10 + bob, PAL.wd4);
@@ -144,9 +162,14 @@ function guideHome(c) {
   const g = GUIDE[G.guide];
   if (!g || G.modal) return;
   const a = G.anchor?.[g.a];
-  rect(c, 0, 0, V.W, V.H, 'rgba(8,16,10,0.55)');
-  if (a) { const p = Math.floor(G.t * 3) % 2; rect(c, a.x - 3, a.y - 3, a.w + 6, a.h + 6, p ? PAL.au1 : PAL.au0); }
-  if (a) { c.save(); c.globalCompositeOperation = 'destination-out'; c.restore(); }
+  // mörkt runt omkring, knappen själv syns med en blinkande ram
+  const dim = 'rgba(8,16,10,0.55)';
+  if (a) {
+    const x0 = a.x - 4, y0 = a.y - 4, x1 = a.x + a.w + 4, y1 = a.y + a.h + 4;
+    rect(c, 0, 0, V.W, y0, dim); rect(c, 0, y1, V.W, V.H - y1, dim); rect(c, 0, y0, x0, y1 - y0, dim); rect(c, x1, y0, V.W - x1, y1 - y0, dim);
+    const col = Math.floor(G.t * 3) % 2 ? PAL.au1 : PAL.cr0;
+    rect(c, x0, y0, x1 - x0, 2, col); rect(c, x0, y1 - 2, x1 - x0, 2, col); rect(c, x0, y0, 2, y1 - y0, col); rect(c, x1 - 2, y0, 2, y1 - y0, col);
+  } else rect(c, 0, 0, V.W, V.H, dim);
   const tw = Math.min(V.cw - 20, 210), tx = Math.round(V.W / 2 - tw / 2), ty = a && a.y > V.H / 2 ? Math.max(V.top + 60, a.y - 84) : (a ? a.y + a.h + 10 : V.H / 2);
   panel(c, tx, ty, tw, 66, 'birch');
   draw(c, SPR.mossa(), tx + 4, ty + 6);
@@ -257,7 +280,8 @@ M.area = (c, a) => {
 };
 
 M.result = (c, d) => {
-  const r = modal(c, 222, d.daily ? 250 : 232, null, null);
+  const noteLines = d.note ? Math.ceil(d.note.length / 34) : 0;
+  const r = modal(c, 222, (d.daily ? 196 : 168) + (d.cones ? 0 : -22) + noteLines * LINE + (d.ghost?.strokes != null ? 13 : 0), null, null);
   const cx = r.x + r.w / 2, age = G.t - (d.t0 || 0);
   for (let i = 0; i < 12; i++) { const a = G.t * 1.2 + i * 0.52, rr = 40 + Math.sin(G.t * 3 + i) * 4; rect(c, cx + Math.cos(a) * rr, r.y + 18 + Math.sin(a) * rr * 0.4, 2, 2, [PAL.au1, PAL.gr3, PAL.wd0][i % 3]); }
   text(c, L(d.title), cx, r.y + 2, { align: 'c', scale: 2, color: d.strokes <= d.par ? PAL.au2 : PAL.wd2, outline: PAL.cr0 });

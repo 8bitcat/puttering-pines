@@ -26,7 +26,7 @@ await pg.route('**/putteringpines.8bitcat.io/**', (r) => {
   const body = u.includes('/liga') ? liga : u.includes('/reg') ? { kod: '123456' } : u.includes('/dag') ? { ok: true } : vanner;
   r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 });
-await pg.goto(`http://127.0.0.1:${PORT}/?lang=${lang}&notch=1&dag=${DAG}`);
+await pg.goto(`http://127.0.0.1:${PORT}/?lang=${lang}&notch=1&testnotis=1&dag=${DAG}`);
 await pg.waitForFunction(() => window.__pp?.ready, null, { timeout: 20000 });
 const n = { i: 0 };
 const shot = async (name, wait = 350) => { await pg.waitForTimeout(wait); await pg.screenshot({ path: `shots/${lang}-${String(++n.i).padStart(2, '0')}-${name}.png` }); };
