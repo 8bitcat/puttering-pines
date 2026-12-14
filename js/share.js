@@ -5,6 +5,7 @@ import { text } from './font.js';
 import { L } from './i18n.js';
 import { streakNow } from './state.js';
 import { APP_STORE_ID } from './config.js';
+import { drawShareBackdrop, drawShareFolk } from './vista.js';
 import { scoreName } from './golf.js';
 
 const nameOf = (r) => L(scoreName(r.strokes, r.par));
@@ -15,9 +16,7 @@ export function shareText(r) {
 export function shareCanvas(r) {
   const W = 216, H = 216, k = document.createElement('canvas'); k.width = W; k.height = H;
   const c = k.getContext('2d'); c.imageSmoothingEnabled = false;
-  fillPat(c, 'forest', 0, 0, W, H);
-  const gran = SPR.gran();
-  for (let i = 0; i < 9; i++) drawScaled(c, gran, i * 26 - 8, 150 + (i % 2) * 8, 2, i % 2 === 0);
+  drawShareBackdrop(c, W, H);   // vista.js: kvällshimmel, berg och granskog
   panel(c, 18, 10, W - 36, 34, 'plank');
   text(c, 'PUTTERING PINES', W / 2, 21, { align: 'c', color: PAL.au1, outline: PAL.wd4 });
   panel(c, 30, 52, W - 60, 104, 'birch');
@@ -29,7 +28,7 @@ export function shareCanvas(r) {
   text(c, L([r.strokes === 1 ? '{0} stroke · par {1}' : '{0} strokes · par {1}', '{0} slag · par {1}'], r.strokes, r.par), W / 2, 144, { align: 'c', color: PAL.for1 });
   const sn = streakNow();
   if (sn > 1) text(c, L(['{0} days in a row', '{0} dagar i rad'], sn), W / 2, 180, { align: 'c', color: PAL.au0, outline: PAL.for0 });
-  draw(c, SPR.mossa(), 12, 192);
+  drawShareFolk(c, W, H);   // två jublande mossgubbar i hörnen
   text(c, L(['Can you beat that?', 'Klarar du det?']), W / 2, 198, { align: 'c', color: PAL.cr0, outline: PAL.for0 });
   const big = document.createElement('canvas'); big.width = W * 5; big.height = H * 5;
   const b = big.getContext('2d'); b.imageSmoothingEnabled = false; b.drawImage(k, 0, 0, W * 5, H * 5);

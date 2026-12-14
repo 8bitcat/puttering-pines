@@ -8,7 +8,8 @@ import { L } from './i18n.js';
 import { S, persist } from './state.js';
 import { play, music } from './sound.js';
 import { compile, newBall, shoot, step, DT, TILE, packShot, unpackShot, MAX_STROKES, cloneBall } from './golf.js';
-import { bake, drawLive, spectators, drawSpectators } from './course.js';
+import { bake, drawLive, spectators } from './course.js';
+import { drawSpectators as drawMossFolk, drawRanger, drawMossGuide } from './folk.js';
 import { clubFx, CLUBS } from './data.js';
 
 let P = null;   // pågående hål
@@ -111,7 +112,7 @@ export function drawPlay(c, dt) {
   rect(c, 0, 0, V.W, V.H, PAL.for1);
   if (P.baked) c.drawImage(P.baked.canvas, ox - P.baked.ox, oy - P.baked.oy);
   drawLive(c, C, ox, oy, G.t, b.t, { squish: P.squish, flagUp: P.done ? P.flagUp : 0 });
-  drawSpectators(c, P.spect, ox, oy, G.t, P.done || (G.t - P.cheer < 2.5 && P.cheer));
+  drawMossFolk(c, P.spect, ox, oy, G.t, P.done || (G.t - P.cheer < 2.5 && P.cheer));
   // spåren
   const tr = TRAILS[S.trail] || TRAILS.prickar;
   P.trail.forEach(([x, y, t], i) => {
@@ -133,12 +134,7 @@ export function drawPlay(c, dt) {
     }
   }
   // banvakten står bredvid bollen när den ligger still
-  if (!b.moving && !b.sunk && !P.done) {
-    const vakt = SPR.vakt(), a = P.aim ? P.aim.angle : -Math.PI / 2;
-    const sx = Math.round(ox + b.x - Math.cos(a) * 9 - Math.sin(a) * 6), sy = Math.round(oy + b.y - Math.sin(a) * 9 + Math.cos(a) * 6);
-    rect(c, sx - 4, sy + 6, 9, 2, PAL.shadow);
-    draw(c, vakt, sx - 8, sy - 9, Math.cos(a) < 0);
-  }
+  if (!b.moving && !b.sunk && !P.done) drawRanger(c, ox + b.x, oy + b.y, P.aim, G.t);   // folk.js: figuren och klubban mot bollen
   // bollen
   if (!b.inTunnel && !(b.sunk)) drawBall(c, ox + b.x, oy + b.y, S.ball);
   // gnistor, stänk och konfetti
@@ -265,8 +261,8 @@ function hud(c, topH, botH) {
 function guideBubble(c, msg, y) {
   const tw = Math.min(V.cw - 24, 220), tx = Math.round(V.W / 2 - tw / 2), th = 26;
   panel(c, tx, y, tw, th, 'birch');
-  draw(c, SPR.mossa(), tx + 2, y + 5);
-  para(c, msg, tx + 20, y + 4, tw - 60, { color: PAL.for1 });
+  drawMossGuide(c, tx + 10, y + 23, G.t);
+  para(c, msg, tx + 20, y + 4, tw - 66, { color: PAL.for1 });
   button(c, tx + tw - 38, y + 5, 34, 16, L(['Skip', 'Hoppa']), () => G.guideSkip?.(), { kind: 'cream' });
 }
 export const _play = () => P;

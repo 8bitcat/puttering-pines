@@ -1,6 +1,6 @@
 // Gränssnittets grund: tryck, rullning och knappar. Allt ritas om varje bildruta; varje knapp anmäler sin yta
 // med hit(), och ett tryck går till den yta som anmäldes sist (överst). block() spärrar allt under en ruta.
-import { V, PAL, rect, panel, icon } from './gfx.js';
+import { V, PAL, rect, panel, icon, fillPat, mixc, nail, rrect } from './gfx.js';
 import { text, textW } from './font.js';
 import { play } from './sound.js';
 
@@ -57,63 +57,137 @@ export function scroll(c, id, x, y, w, h, contentH) {
   s.off = Math.max(0, Math.min(max, s.off));
   c.save(); c.beginPath(); c.rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); c.clip();
   clipStack.push({ x, y, w, h });
-  if (max > 0) { const bh = Math.max(8, Math.round(h * h / contentH)); rect(c, x + w - 2, y + Math.round((h - bh) * s.off / max), 2, bh, 'rgba(100,49,23,0.6)'); }
+  if (max > 0) { const bh = Math.max(8, Math.round(h * h / contentH)); const sy = y + Math.round((h - bh) * s.off / max); rect(c, x + w - 3, y, 3, h, 'rgba(36,20,11,0.25)'); rect(c, x + w - 3, sy, 3, bh, PAL.pn4); rect(c, x + w - 2, sy + 1, 1, bh - 2, PAL.pn0); }
   return Math.round(s.off);
 }
 export function endScroll(c) { clipStack.pop(); c.restore(); }
 export function resetScroll(id) { scrolls.delete(id); }
 
-// knapp i spelets stil: solgul (gold), mossgrön (green), trä (wood), näver (cream) eller mörk. o: { kind, icon, disabled, dot }
+// knapp i spelets stil: fasade skyltar med mörk kontur, ljus överkant och tjock underkant (trycks ner när man håller).
+// kind: gold (mässing, huvudval), green (mossgrön), wood (mörk furu), cream (pergament), dark (avstängd).
+// o: { kind, icon, disabled, dot, scale, quiet, onDisabled }
 const KINDS = {
-  gold: { top: PAL.au0, mid: PAL.au1, low: PAL.au2, edge: PAL.wd4, ink: PAL.for1 },
-  green: { top: PAL.gr4, mid: PAL.gr2, low: PAL.gr0, edge: PAL.for0, ink: PAL.for0 },
-  wood: { top: PAL.wd0, mid: PAL.wd1, low: PAL.wd2, edge: PAL.wd4, ink: PAL.cr0 },
-  cream: { top: PAL.white, mid: PAL.cr1, low: PAL.cr2, edge: PAL.wd3, ink: PAL.for1 },
-  dark: { top: PAL.for4, mid: PAL.for3, low: PAL.for2, edge: PAL.for0, ink: PAL.cr2 },
+  gold: { o: PAL.pn4, hi: PAL.br0, face: PAL.br1, low: mixc(PAL.br1, PAL.br2, 0.55), lip: PAL.br3, ink: PAL.ink2, sh: null, spec: '#fffbe6' },
+  green: { o: '#0e1d0b', hi: PAL.gr4, face: PAL.gr1, low: mixc(PAL.gr1, PAL.gr0, 0.6), lip: '#22411b', ink: PAL.white, sh: '#14280f' },
+  wood: { o: PAL.pn4, hi: PAL.pn0, face: PAL.pn1, low: mixc(PAL.pn1, PAL.pn2, 0.6), lip: PAL.pn3, ink: PAL.pa0, sh: PAL.pn4 },
+  cream: { o: PAL.pn3, hi: PAL.white, face: PAL.pa1, low: PAL.pa2, lip: PAL.pa4, ink: PAL.ink2, sh: null },
+  dark: { o: PAL.for0, hi: PAL.for4, face: PAL.for3, low: mixc(PAL.for3, PAL.for2, 0.6), lip: PAL.for1, ink: PAL.cr3, sh: PAL.for0 },
 };
-function dot(c, x, y) { const p = Math.floor(now() * 3) % 2; rect(c, x, y, 6, 6, PAL.for0); rect(c, x + 1, y + 1, 4, 4, p ? PAL.rd0 : PAL.rd1); }
+// ritar skylten; → ytan där etiketten ska sitta { x, y, w, h }
+function plaque(c, x, y, w, h, K, down) {
+  const top = y + (down ? 1 : 0), lip = h >= 14 ? (down ? 1 : 2) : 1;
+  if (!down) { rect(c, x + 1, y + h, w - 2, 1, 'rgba(6,8,4,0.45)'); }
+  rect(c, x + 1, top, w - 2, y + h - top, K.o); rect(c, x, top + 1, w, y + h - top - 2, K.o);
+  const fx = x + 1, fy = top + 1, fw = w - 2, fh = y + h - 1 - fy;   // insidan
+  rect(c, fx, fy, fw, fh, down ? K.low : K.face);
+  // nedre delen lite mörkare, med rastrerad övergång
+  const band = Math.max(2, Math.round((fh - lip) * 0.36)), by = fy + fh - lip - band;
+  if (!down) {
+    rect(c, fx, by + 1, fw, band - 1, K.low);
+    c.fillStyle = K.low; for (let i = fx + (by & 1); i < fx + fw; i += 2) c.fillRect(i, by, 1, 1);
+  }
+  rect(c, fx, fy + fh - lip, fw, lip, K.lip);
+  // ljus överkant och vänsterkant, rundade inre hörn
+  rect(c, fx + 1, fy, fw - 2, 1, down ? K.face : K.hi); rect(c, fx, fy + 1, 1, fh - lip - 2, down ? K.face : mixc(K.face, K.hi, 0.5));
+  rect(c, fx + fw - 1, fy + 1, 1, fh - lip - 1, mixc(K.face, K.lip, 0.35));
+  if (K.spec && !down && fw > 12) { rect(c, fx + 2, fy + 1, 2, 1, K.spec); rect(c, fx + 1, fy + 2, 1, 1, K.spec); }
+  return { x: fx, y: fy, w: fw, h: fh - lip };
+}
+function dot(c, x, y) {
+  const p = Math.floor(now() * 3) % 2;
+  rrect(c, x, y, 7, 7, PAL.pn4); rect(c, x + 1, y + 1, 5, 5, p ? PAL.rd1 : PAL.rd2);
+  rect(c, x + 1, y + 2, 1, 2, PAL.rd0); rect(c, x + 2, y + 1, 2, 1, p ? PAL.white : PAL.rd0);
+}
 export function button(c, x, y, w, h, label, fn, o = {}) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   const K = KINDS[o.disabled ? 'dark' : o.kind || 'gold'] || KINDS.gold;
   const down = hit(x, y, w, h, o.disabled ? o.onDisabled || null : fn, { quiet: o.quiet || (o.disabled && !o.onDisabled) }) && !o.disabled;
-  const dy = down ? 1 : 0;
-  rect(c, x + 1, y + h - 1, w - 2, 2, PAL.shadow);
-  rect(c, x + 1, y + dy, w - 2, h - 1, K.edge); rect(c, x, y + 1 + dy, w, h - 3, K.edge);
-  rect(c, x + 1, y + 1 + dy, w - 2, h - 3, K.mid);
-  rect(c, x + 2, y + 1 + dy, w - 4, 1, K.top); rect(c, x + 1, y + 2 + dy, 1, h - 6, K.top);
-  rect(c, x + 1, y + h - 4 + dy, w - 2, 2, K.low);
-  const tw = textW(label, o.scale || 1) + (o.icon ? 18 : 0), tx = x + Math.round((w - tw) / 2), ty = y + Math.round((h - 9 * (o.scale || 1)) / 2) + dy;
-  if (o.icon) icon(c, o.icon, tx, y + Math.round((h - 17) / 2) + dy);
-  text(c, label, tx + (o.icon ? 18 : 0), ty, { color: o.disabled ? PAL.cr4 : K.ink, scale: o.scale || 1 });
-  if (o.dot) dot(c, x + w - 6, y - 2);
+  const f = plaque(c, x, y, w, h, K, down);
+  let scale = o.scale || 1, ic = o.icon;
+  label = String(label ?? '');
+  // får inte etiketten plats: först utan ikon, sedan i mindre storlek
+  if (ic && textW(label, scale) + 18 > w - 6) ic = null;
+  if (scale > 1 && textW(label, scale) > w - 6) scale = 1;
+  const iw = ic ? (label ? 18 : 14) : 0, tw = textW(label, scale) + iw;
+  const tx = x + Math.round((w - tw) / 2), ty = f.y + Math.round((f.h - 7 * scale) / 2);
+  if (ic) icon(c, ic, tx - 1 + (label ? 1 : 0), f.y + Math.round((f.h - 14) / 2) - 1);
+  const col = o.disabled ? PAL.cr4 : K.ink;
+  text(c, label, tx + iw, ty, { color: col, scale, shadow: o.disabled ? null : K.sh });
+  if (o.dot) dot(c, x + w - 5, y - 3);
 }
-// rund ikonknapp (trälock)
+// fyrkantig ikonknapp (träskylt); o.on = grön, o.size, o.dot, o.badge
 export function iconButton(c, x, y, name, fn, o = {}) {
   x = Math.round(x); y = Math.round(y);
-  const s = o.size || 22, down = hit(x - 2, y - 2, s + 4, s + 4, fn), dy = down ? 1 : 0;
-  rect(c, x + 1, y + s - 1, s - 2, 2, PAL.shadow);
-  rect(c, x + 1, y + dy, s - 2, s - 1, PAL.wd4); rect(c, x, y + 1 + dy, s, s - 3, PAL.wd4);
-  rect(c, x + 1, y + 1 + dy, s - 2, s - 3, o.on ? PAL.gr1 : PAL.wd2);
-  rect(c, x + 2, y + 1 + dy, s - 4, 1, o.on ? PAL.gr3 : PAL.wd0); rect(c, x + 1, y + s - 4 + dy, s - 2, 1, o.on ? PAL.gr0 : PAL.wd3);
-  icon(c, name, x + ((s - 16) >> 1), y + ((s - 17) >> 1) + dy);
-  if (o.dot) dot(c, x + s - 6, y - 2);
-  if (o.badge != null) { const tw = textW(String(o.badge)); rect(c, x + s - tw - 3, y + s - 9, tw + 3, 9, PAL.for0); text(c, String(o.badge), x + s - tw - 1, y + s - 8, { color: PAL.au1 }); }
+  const s = o.size || 22, down = hit(x - 2, y - 2, s + 4, s + 4, fn);
+  const f = plaque(c, x, y, s, s, o.on ? KINDS.green : KINDS.wood, down);
+  if (s >= 22 && !down) for (const [nx, ny] of [[f.x + 1, f.y + 2], [f.x + f.w - 2, f.y + 2]]) { rect(c, nx, ny, 1, 1, PAL.br1); }
+  icon(c, name, f.x + Math.round((f.w - 16) / 2), f.y + Math.round((f.h - 16) / 2));
+  if (o.dot) dot(c, x + s - 5, y - 3);
+  if (o.badge != null) {
+    const b = String(o.badge), tw = textW(b), bx = x + s - tw - 3, by = y + s - 8;
+    rrect(c, bx - 1, by - 1, tw + 5, 11, PAL.pn4); rect(c, bx, by, tw + 3, 9, PAL.pn2);
+    text(c, b, bx + 2, by + 1, { color: PAL.br1 });
+  }
 }
-// mörk slöja + centrerad ruta för en meny, med en hängande träskylt som rubrik. → { x, y, w, h } för innehållet
+// liten trälapp med kryss (stäng)
+function closeTag(c, x, y, fn) {
+  const s = 18, down = hit(x - 2, y - 2, s + 4, s + 4, fn);
+  rect(c, x + 8, y - 3, 2, 4, PAL.pn4); rect(c, x + 8, y - 3, 1, 3, PAL.sa2);   // snöret
+  const f = plaque(c, x, y, s, s, KINDS.wood, down);
+  icon(c, 'close', f.x + Math.round((f.w - 16) / 2), f.y + Math.round((f.h - 16) / 2));
+}
+// mässingsvinkel i ett hörn (10 px armar, 3 px bred, med en nit): sx, sy = riktning in mot rutan
+function bracket(c, x, y, sx, sy) {
+  const L = 10, P = (dx, dy, col) => rect(c, sx > 0 ? x + dx : x - dx, sy > 0 ? y + dy : y - dy, 1, 1, col);
+  for (let i = 0; i <= L; i++) for (let j = 0; j <= 4; j++) {
+    const onA = i <= L && j <= 4, inner = j >= 1 && j <= 3 && i >= 1 && i <= L - 1;
+    if (!onA) continue;
+    // arm längs x (rad j) och arm längs y (kolumn j)
+    for (const [dx, dy] of [[i, j], [j, i]]) {
+      if (!inner) { P(dx, dy, PAL.pn4); continue; }
+      const col = j === 1 ? PAL.br0 : j === 2 ? PAL.br1 : PAL.br2;
+      P(dx, dy, col);
+    }
+  }
+  P(L, 1, PAL.br2); P(L, 2, PAL.br3); P(L, 3, PAL.br3); P(1, L, PAL.br2); P(2, L, PAL.br3); P(3, L, PAL.br3);
+  P(2, 2, PAL.br3); P(3, 3, PAL.br0); P(2, 3, PAL.br2); P(3, 2, PAL.br2);   // niten
+}
+// mörk slöja + centrerad ruta för en meny: pergament i träram med mässingshörn, och en hängande träskylt som rubrik.
+// → { x, y, w, h } för innehållet
 export function modal(c, w, h, title, onClose, kind = 'birch') {
-  rect(c, 0, 0, V.W, V.H, 'rgba(8,16,10,0.72)');
+  rect(c, 0, 0, V.W, V.H, PAL.veil);
   block();
   hit(0, 0, V.W, V.H, onClose || null, { quiet: true });
   w = Math.min(w, V.cw - 8); h = Math.min(h, V.H - V.top - V.bot - 24);
   const x = Math.round((V.W - w) / 2), y = Math.round(V.top + 10 + (V.H - V.top - V.bot - 10 - h) / 2);
   hit(x, y, w, h, null, { quiet: true });
-  panel(c, x, y, w, h, kind);
+  if (kind === 'birch') {
+    rect(c, x + 2, y + h, w - 2, 2, 'rgba(0,0,0,0.5)'); rect(c, x + w, y + 3, 2, h - 2, 'rgba(0,0,0,0.35)');
+    rrect(c, x, y, w, h, PAL.pn4);
+    rect(c, x + 1, y + 1, w - 2, h - 2, PAL.pn1);
+    rect(c, x + 2, y + 1, w - 4, 1, PAL.pn0); rect(c, x + 1, y + 2, 1, h - 4, PAL.pn0);
+    rect(c, x + 2, y + h - 2, w - 4, 1, PAL.pn3); rect(c, x + w - 2, y + 2, 1, h - 4, PAL.pn3);
+    rect(c, x + 3, y + 3, w - 6, h - 6, PAL.pn4);
+    fillPat(c, 'birch', x + 4, y + 4, w - 8, h - 8);
+    // åldrad kant: lite mörkare innerst mot ramen
+    rect(c, x + 4, y + 4, w - 8, 1, PAL.pa3); rect(c, x + 4, y + 5, 1, h - 9, PAL.pa2); rect(c, x + w - 5, y + 5, 1, h - 9, PAL.pa2); rect(c, x + 5, y + h - 5, w - 10, 1, PAL.pa2);
+    c.fillStyle = PAL.pa2;
+    for (let i = x + 5; i < x + w - 5; i += 2) { c.fillRect(i + ((y >> 0) & 1), y + 5, 1, 1); c.fillRect(i + 1, y + h - 6, 1, 1); }
+    for (let j = y + 6; j < y + h - 6; j += 2) { c.fillRect(x + 5, j, 1, 1); c.fillRect(x + w - 6, j + 1, 1, 1); }
+    bracket(c, x, y, 1, 1); bracket(c, x + w - 1, y, -1, 1); bracket(c, x, y + h - 1, 1, -1); bracket(c, x + w - 1, y + h - 1, -1, -1);
+  } else panel(c, x, y, w, h, kind);
   if (title) {
-    const tw = textW(title) + 20, tx = Math.round(V.W / 2 - tw / 2), ty = y - 9;
-    rect(c, tx + 6, ty - 5, 1, 6, PAL.wd4); rect(c, tx + tw - 7, ty - 5, 1, 6, PAL.wd4);
-    panel(c, tx, ty, tw, 16, 'plank');
-    text(c, title, V.W / 2, ty + 4, { align: 'c', color: PAL.cr0, shadow: PAL.wd4 });
+    const tw = textW(title) + 26, tx = Math.round(V.W / 2 - tw / 2), ty = y - 9, th = 17;
+    // rep upp till kanten
+    for (const rx of [tx + 7, tx + tw - 8]) { rect(c, rx, ty - 5, 2, 6, PAL.pn4); rect(c, rx, ty - 5, 1, 5, PAL.sa1); }
+    rect(c, tx + 2, ty + th, tw - 2, 2, 'rgba(0,0,0,0.45)');
+    rrect(c, tx, ty, tw, th, PAL.pn4);
+    fillPat(c, 'plank', tx + 1, ty + 1, tw - 2, th - 2);
+    rect(c, tx + 2, ty + 1, tw - 4, 1, PAL.pn0); rect(c, tx + 1, ty + 2, 1, th - 4, mixc(PAL.pn1, PAL.pn0, 0.6));
+    rect(c, tx + 2, ty + th - 2, tw - 4, 1, PAL.pn3); rect(c, tx + tw - 2, ty + 2, 1, th - 4, PAL.pn3);
+    nail(c, tx + 4, ty + 7); nail(c, tx + tw - 6, ty + 7);
+    text(c, title, V.W / 2, ty + 5, { align: 'c', color: PAL.br0, shadow: PAL.pn4 });
   }
-  if (onClose) iconButton(c, x + w - 16, y - 8, 'close', onClose, { size: 18 });
+  if (onClose) closeTag(c, x + w - 16, y - 8, onClose);
   return { x: x + 6, y: y + 12, w: w - 12, h: h - 18 };
 }

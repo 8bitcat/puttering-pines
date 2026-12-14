@@ -15,6 +15,8 @@ import { vanner } from './vanner.js';
 import { APP_STORE_ID, VERSION, WEB } from './config.js';
 import { dailyHole, dayNumber } from './daily.js';
 import { strToShots } from './golf.js';
+import { drawHomeScene, drawLogo, drawAreaArt } from './vista.js';
+import { drawMoss, drawMossGuide } from './folk.js';
 
 const openUrl = (u) => { try { window.open(u, '_blank'); } catch { /* ok */ } };
 function countdown() { const d = new Date(), m = new Date(d); m.setHours(24, 0, 0, 0); const s = Math.max(0, Math.floor((m - d) / 1000)); const p = (n) => String(n).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; }
@@ -42,71 +44,16 @@ function bestFriendGhost() {
 }
 
 // ---------- startskärmen ----------
-let sky = null;
-function skyCanvas(w, h) {
-  if (sky && sky.width === w && sky.height === h) return sky;
-  sky = document.createElement('canvas'); sky.width = w; sky.height = h;
-  const g = sky.getContext('2d');
-  const bands = [PAL.for1, '#3a3a2a', PAL.sky2, PAL.sky1, PAL.sky0];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const f = (y / h) * (bands.length - 1), i = Math.floor(f), k = f - i;
-    g.fillStyle = dither(x, y, k) ? bands[Math.min(bands.length - 1, i + 1)] : bands[i];
-    g.fillRect(x, y, 1, 1);
-  }
-  for (let i = 0; i < 24; i++) { const h2 = hash2(i, 3, 5); if ((h2 % h) < h * 0.4) { g.fillStyle = PAL.cr1; g.fillRect(h2 % w, (h2 >> 8) % Math.floor(h * 0.35), 1, 1); } }
-  return sky;
-}
+// Utsikten (himmel, berg, skog, ängen med greenen, stugan, banvakten och mossfolket) och loggans träskylt målas i
+// js/vista.js; figurerna kommer från js/folk.js.
 export function drawHome(c, dt) {
   const x = V.cx, w = V.cw, t = G.t;
   const ph = 178, py = V.H - V.bot - ph - 4, logoBot = V.top + 56;
   const horizon = Math.round(Math.max(logoBot + 40, Math.min(py - 46, logoBot + (py - logoBot) * 0.42)));
-  c.drawImage(skyCanvas(V.W, horizon + 10), 0, 0);
-  // sol, kullar och granar i tre lager
-  glow(c, V.W * 0.7, horizon - 6, 30, '#ffcf86', 1.6);
-  rect(c, Math.round(V.W * 0.7) - 6, horizon - 12, 12, 8, PAL.sky0);
-  const gran = SPR.gran();
-  for (let layer = 0; layer < 3; layer++) {
-    const s = [1, 2, 3][layer], base = horizon + layer * 8, col = [PAL.for3, PAL.for2, PAL.for1][layer];
-    rect(c, 0, base + 6 * s - 2, V.W, V.H, col);
-    for (let i = -1; i < V.W / (10 * s) + 1; i++) { const h = hash2(i, layer, 2), xx = i * 10 * s + (h % (6 * s)) + Math.round(Math.sin(t * 0.1 + layer) * 0) - 4; drawScaled(c, gran, xx, base - 10 * s + (h >> 6) % (4 * s), s, h % 2 === 0); }
-  }
-  // gräsmattan med flaggan, banvakten och mossgubbarna
-  const gy = horizon + 40;
-  rect(c, 0, gy, V.W, py - gy + 8, PAL.gr1);
-  for (let yy = gy; yy < py + 8; yy += 2) for (let xx = (yy >> 1) % 4; xx < V.W; xx += 4 + (hash2(xx, yy) % 5)) rect(c, xx, yy, 1, 1, PAL.gr2);
-  rect(c, 0, gy, V.W, 1, PAL.gr3);
-  // en liten green med klippta ränder mitt på ängen
-  const mh = py - gy, gcx = V.W / 2, gcy = gy + Math.round(mh * 0.55), grx = Math.min(w * 0.42, 96), gry = Math.max(10, Math.min(mh * 0.32, 34));
-  for (let yy = -gry; yy <= gry; yy++) {
-    const half = Math.round(grx * Math.sqrt(1 - (yy / gry) ** 2));
-    for (let xx = -half; xx <= half; xx++) rect(c, gcx + xx, gcy + yy, 1, 1, (Math.floor((xx + 200) / 8) % 2) ? PAL.gr3 : PAL.gr2);
-    rect(c, gcx - half - 1, gcy + yy, 1, 1, PAL.gr0); rect(c, gcx + half + 1, gcy + yy, 1, 1, PAL.gr0);
-  }
-  // stenar och ormbunkar i kanten
-  for (let i = 0; i < 9; i++) { const h = hash2(i, 7, 11), sx = (h % V.W), sy = gy + 4 + ((h >> 9) % Math.max(4, mh - 10)); if (Math.abs(sx - gcx) < grx + 8 && Math.abs(sy - gcy) < gry + 6) continue; if (h % 3) { rect(c, sx, sy, 4, 2, PAL.st2); rect(c, sx, sy, 3, 1, PAL.st0); } else for (let k = 0; k < 4; k++) { rect(c, sx - k, sy - k, 1, 1, PAL.for4); rect(c, sx + k, sy - k, 1, 1, PAL.for4); } }
-  const hx = Math.round(gcx + grx * 0.45), hy = gcy - 2;
-  rect(c, hx - 3, hy - 1, 7, 3, PAL.for0); rect(c, hx - 2, hy - 2, 5, 5, PAL.for0);
-  const fl = SPR.flagga();
-  draw(c, fl, hx - 2, hy - 15, Math.floor(t * 2) % 2 === 0);
-  const vakt = SPR.vakt();
-  const vx = Math.round(gcx - grx * 0.7), vy = gcy - 12;
-  rect(c, vx + 3, vy + 15, 10, 2, PAL.shadow); draw(c, vakt, vx, vy);
-  // bollen rullar mot hålet och sjunker, om och om igen (6 s)
-  const k = (t % 6) / 6, bx0 = vx + 18, rollK = Math.min(1, k / 0.55), ease = 1 - (1 - rollK) ** 2;
-  if (k < 0.6) drawBall(c, Math.round(bx0 + (hx - bx0) * ease), Math.round(gcy + 4 + (hy - gcy - 4) * ease), S.ball);
-  const cheer = k > 0.6 && k < 0.85;
-  drawScaled(c, cheer && Math.floor(t * 6) % 2 ? SPR.mossaHopp() : SPR.mossa(), hx + 14, gcy - 4, 1);
-  drawScaled(c, cheer && Math.floor(t * 6 + 1) % 2 ? SPR.mossaHopp() : SPR.mossa(), hx - 30, gcy + gry - 12, 1, true);
-  if (cheer) for (let i = 0; i < 6; i++) { const a = i * 1.05 + t * 2, r = 8 + (k - 0.6) * 60; rect(c, hx + Math.cos(a) * r, hy - 6 + Math.sin(a) * r * 0.6, 1, 1, [PAL.au1, PAL.cr0, PAL.gr4][i % 3]); }
-  // eldflugor över ängen
-  for (let i = 0; i < 7; i++) { const h = hash2(i, 3, 9), fx2 = (h % V.W) + Math.sin(t * 0.7 + i) * 6, fy2 = gy - 8 + ((h >> 8) % Math.max(8, mh)) + Math.cos(t * 0.9 + i * 2) * 4; if (Math.sin(t * 2 + i * 1.7) > 0.2) rect(c, fx2, fy2, 1, 1, '#d8ff7a'); }
-  // loggan på en hängande träskylt
-  const ly = V.top + 8, lw = Math.min(w - 16, 200), lx = Math.round(V.W / 2 - lw / 2), bob = Math.round(Math.sin(t * 1.3) * 1.2);
-  rect(c, lx + 16, ly - 8, 1, 10 + bob, PAL.wd4); rect(c, lx + lw - 17, ly - 8, 1, 10 + bob, PAL.wd4);
-  panel(c, lx, ly + bob, lw, 46, 'plank');
-  text(c, 'PUTTERING', V.W / 2, ly + 6 + bob, { align: 'c', scale: 2, color: PAL.au1, outline: PAL.wd4 });
-  text(c, 'PINES', V.W / 2, ly + 26 + bob, { align: 'c', scale: 2, color: PAL.cr0, outline: PAL.wd4 });
-  draw(c, SPR.kotte(), lx + 6, ly + 15 + bob); draw(c, SPR.kotte(), lx + lw - 22, ly + 15 + bob, true);
+  drawHomeScene(c, t, { W: V.W, H: V.H, x, w, horizon, py, logoBot, ball: S.ball });
+  // loggan på en hängande, snidad träskylt
+  const ly = V.top + 8, lw = Math.min(w - 16, 200), lx = Math.round(V.W / 2 - lw / 2);
+  drawLogo(c, lx, ly, lw, 46, t);
   // panelen
   panel(c, x + 4, py, w - 8, ph, 'moss');
   const ix = x + 10, iw = w - 20;
@@ -172,9 +119,9 @@ function guideHome(c) {
   } else rect(c, 0, 0, V.W, V.H, dim);
   const tw = Math.min(V.cw - 20, 210), tx = Math.round(V.W / 2 - tw / 2), ty = a && a.y > V.H / 2 ? Math.max(V.top + 60, a.y - 84) : (a ? a.y + a.h + 10 : V.H / 2);
   panel(c, tx, ty, tw, 66, 'birch');
-  draw(c, SPR.mossa(), tx + 4, ty + 6);
+  drawMossGuide(c, tx + 12, ty + 25, G.t);
   para(c, L(g.t), tx + 24, ty + 6, tw - 30, { color: PAL.for1 });
-  text(c, `${G.guide - 2}/4`, tx + 8, ty + 50, { color: PAL.cr4 });
+  text(c, `${G.guide - 2}/4`, tx + 8, ty + 50, { color: PAL.pa4 });
   button(c, tx + tw - 64, ty + 44, 58, 18, G.guide >= 6 ? L(['Let\'s go!', 'Nu kör vi!']) : L(['Next', 'Nästa']), () => G.guideNext(G.guide + 1), { kind: 'gold' });
   button(c, tx + tw - 124, ty + 44, 56, 18, L(['Skip', 'Hoppa över']), () => G.guideSkip(), { kind: 'cream' });
   if (a) { const ax = Math.round(a.x + a.w / 2), above = ty < a.y; for (let i = 0; i < 6; i++) rect(c, ax - (above ? 5 - i : i), above ? ty + 66 + i : ty - 6 + i, 1 + 2 * (above ? 5 - i : i), 1, PAL.cr1); }
@@ -190,21 +137,8 @@ function header(c, title, onBack) {
   icon(c, 'kotte', V.cx + V.cw - 46, y + 5); text(c, String(S.cones), V.cx + V.cw - 10, y + 9, { align: 'r', color: PAL.au0, shadow: PAL.wd4 });
   return y + 30;
 }
-function areaArt(c, a, x, y, w, h, t) {
-  const A = AREAS[a];
-  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
-  rect(c, x, y, w, h, PAL.gr1);
-  for (let yy = y; yy < y + h; yy += 2) for (let xx = x + ((yy >> 1) % 3); xx < x + w; xx += 3 + (hash2(xx, yy, 4) % 4)) rect(c, xx, yy, 1, 1, PAL.gr2);
-  const gran = SPR.gran();
-  if (a === 'brook') { for (let xx = x; xx < x + w; xx++) { const yy = y + h / 2 + Math.round(Math.sin(xx * 0.08) * 4); rect(c, xx, yy - 5, 1, 10, PAL.wa2); if ((xx + Math.floor(t * 8)) % 9 === 0) rect(c, xx, yy - 2, 2, 1, PAL.wa0); } }
-  if (a === 'mine') { rect(c, x, y, w, h, PAL.st2); for (let yy = y; yy < y + h; yy += 4) for (let xx = x + ((yy / 4) % 2) * 3; xx < x + w; xx += 6) { rect(c, xx, yy, 5, 3, PAL.st1); rect(c, xx, yy, 5, 1, PAL.st0); } rect(c, x + w / 2 - 12, y + h - 22, 24, 22, PAL.for0); rect(c, x + w / 2 - 14, y + h - 24, 28, 3, PAL.wd2); }
-  if (a === 'ruins') { for (let i = 0; i < 4; i++) { const px = x + 14 + i * (w - 28) / 3; rect(c, px - 4, y + 8 + (i % 2) * 6, 8, h - 10, PAL.st1); rect(c, px - 5, y + 6 + (i % 2) * 6, 10, 3, PAL.st0); } }
-  if (a === 'marsh') { rect(c, x, y, w, h, PAL.wa3); for (let xx = x; xx < x + w; xx += 6) rect(c, xx, y + h / 2, 5, 2, PAL.wd1); }
-  if (a === 'peak') { for (let i = 0; i < 3; i++) { const px = x + 20 + i * 50; for (let k = 0; k < 30; k++) rect(c, px - k, y + h - 30 + k, k * 2, 1, i % 2 ? PAL.st2 : PAL.st1); rect(c, px - 3, y + h - 30, 6, 3, PAL.white); } }
-  for (let i = 0; i < 6; i++) { const h2 = hash2(i, a.length, 9); if (a !== 'mine') draw(c, gran, x + (h2 % (w - 16)), y + ((h2 >> 8) % Math.max(1, h - 16)), h2 % 2 === 0); }
-  if (A.soon) { c.globalAlpha = 0.55; rect(c, x, y, w, h, PAL.for1); c.globalAlpha = 1; for (let i = 0; i < 40; i++) { const h2 = hash2(i, Math.floor(t * 2), 3); rect(c, x + (h2 % w), y + ((h2 >> 8) % h), 2, 1, 'rgba(233,240,208,0.25)'); } }
-  c.restore();
-}
+// parkdelens vinjett (js/vista.js): målad i delens egen stil; trasig, låst eller under bygge syns i bilden
+function areaArt(c, a, x, y, w, h, t) { drawAreaArt(c, a, areaState(a), x, y, w, h, t); }
 export function drawMap(c) {
   fillPat(c, 'forest', 0, 0, V.W, V.H);
   const y0 = header(c, L(['Park map', 'Parkkartan']), () => G.go('home'));
@@ -286,6 +220,8 @@ M.result = (c, d) => {
   for (let i = 0; i < 12; i++) { const a = G.t * 1.2 + i * 0.52, rr = 40 + Math.sin(G.t * 3 + i) * 4; rect(c, cx + Math.cos(a) * rr, r.y + 18 + Math.sin(a) * rr * 0.4, 2, 2, [PAL.au1, PAL.gr3, PAL.wd0][i % 3]); }
   text(c, L(d.title), cx, r.y + 2, { align: 'c', scale: 2, color: d.strokes <= d.par ? PAL.au2 : PAL.wd2, outline: PAL.cr0 });
   text(c, L([d.strokes === 1 ? '{0} stroke · par {1}' : '{0} strokes · par {1}', '{0} slag · par {1}'], d.strokes, d.par), cx, r.y + 24, { align: 'c', color: PAL.for1 });
+  // två mossgubbar vid stjärnorna: jublar vid par eller bättre
+  { const happy = d.strokes <= d.par; drawMoss(c, r.x + 18, r.y + 58, { kind: 'mushroom', body: 0, t: G.t, cheer: happy, seed: 1 }); drawMoss(c, r.x + r.w - 18, r.y + 58, { kind: 'leaf', body: 1, t: G.t, cheer: happy, seed: 4, flip: true }); }
   // stjärnorna tänds en i taget
   for (let i = 0; i < 3; i++) { const on = i < d.stars && age > 0.3 + i * 0.25; text(c, on ? '★' : '☆', cx - 30 + i * 22, r.y + 38, { scale: 2, color: on ? PAL.au1 : PAL.cr3, outline: on ? PAL.wd3 : null }); }
   let y = r.y + 62;
@@ -326,7 +262,7 @@ M.clubs = (c) => {
     panel(c, r.x, y, r.w, 44, sel ? 'plank' : 'birch');
     icon(c, 'club', r.x + 4, y + 6);
     text(c, L(C.name), r.x + 24, y + 5, { color: sel ? PAL.au0 : PAL.wd3 });
-    para(c, L(C.desc), r.x + 24, y + 16, r.w - 30, { color: sel ? PAL.cr1 : PAL.for1 });
+    para(c, L(C.desc), r.x + 24, y + 16, r.w - 50, { color: sel ? PAL.cr1 : PAL.for1 });
     if (sel) icon(c, 'check', r.x + r.w - 20, y + 4);
     hit(r.x, y, r.w, 44, () => { if (own) { S.club = k; persist(); play('upplast', 0.5); G.close(); } else { G.modal = 'bod'; G.mdata = { tab: 'clubs' }; } });
     if (!own) icon(c, 'lock', r.x + r.w - 20, y + 4);
@@ -357,15 +293,15 @@ M.shop = (c, d) => {
   let y = r.y;
   if (d.pitch) { y += para(c, d.pitch, r.x + 2, y, r.w - 4, { color: PAL.rd2, align: 'c' }) * LINE + 4; }
   for (const k of ORDER) {
-    const p = PRODUCTS[k], big = k === 'sasong', h = big ? 72 : 58, own = p.once && owns(k), mark = d.mark === k;
+    const p = PRODUCTS[k], big = k === 'sasong', h = big ? 72 : 60, own = p.once && owns(k), mark = d.mark === k;
     panel(c, r.x, y, r.w, h, big ? 'plank' : 'birch');
     if (mark && Math.floor(G.t * 3) % 2) { c.strokeStyle = PAL.au1; c.lineWidth = 1; c.strokeRect(r.x + 0.5, y + 0.5, r.w - 1, h - 1); }
-    rect(c, r.x + 5, y + 7, 26, 26, PAL.wd4); rect(c, r.x + 6, y + 8, 24, 24, big ? PAL.wd2 : PAL.cr2);
+    rect(c, r.x + 5, y + 7, 26, 26, PAL.pn4); rect(c, r.x + 6, y + 8, 24, 24, big ? PAL.pn2 : PAL.pa2);
     if (k === 'kottpase') draw(c, SPR.kotte(), r.x + 10, y + 12); else icon(c, p.icon, r.x + 10, y + 11);
     text(c, L(PTEXT[k].name), r.x + 36, y + 6, { color: big ? PAL.au0 : PAL.wd3 });
     para(c, L(PTEXT[k].desc), r.x + 36, y + 17, r.w - 42, { color: big ? PAL.cr1 : PAL.for1 });
     if (k === 'vaska' && bagOffer() && !own) { const left = Math.max(0, S.bagUntil - Date.now()); text(c, L(['Starter offer · {0} h left', 'Starterbjudande · {0} h kvar'], Math.ceil(left / 3600e3)), r.x + 6, y + h - 16, { color: PAL.rd2 }); }
-    const bw = 74, bx = r.x + r.w - bw - 6, by2 = y + h - 22;
+    const bw = 74, bx = r.x + r.w - bw - 6, by2 = y + h - 21;
     if (own) { icon(c, 'check', bx + 6, by2 + 1); text(c, L(['Owned', 'Ägs']), bx + 24, by2 + 6, { color: big ? PAL.gr4 : PAL.gr0 }); }
     else button(c, bx, by2, bw, 18, buying === k ? '…' : priceText(k), () => doBuy(k), { kind: big ? 'gold' : 'green' });
     y += h + 4;
@@ -453,7 +389,7 @@ M.daily = (c) => {
   button(c, r.x + half + 6, r.y + 70, half, 22, L(['Share', 'Dela']), () => G.share?.({ daily: today(), strokes: rec?.strokes, par: h.par, stars: rec?.stars, hole: h }), { kind: 'green', icon: 'share' });
   button(c, r.x, r.y + 96, half, 22, L(['Friends', 'Kompisar']), () => { G.modal = 'friends'; }, { kind: 'cream', icon: 'friends' });
   button(c, r.x + half + 6, r.y + 96, half, 22, L(['Archive', 'Arkivet']), () => { G.modal = 'archive'; }, { kind: 'cream', icon: 'calendar' });
-  para(c, L(['Only your first round counts for the cup.', 'Bara din första runda räknas i turneringen.']), r.x, r.y + 124, r.w, { color: PAL.cr4, align: 'c' });
+  para(c, L(['Only your first round counts for the cup.', 'Bara din första runda räknas i turneringen.']), r.x, r.y + 124, r.w, { color: PAL.pa4, align: 'c' });
 };
 M.archive = (c) => {
   const r = modal(c, 230, 320, L(['Old daily holes', 'Gamla dagens hål']), G.close);
@@ -588,8 +524,8 @@ M.settings = (c) => {
   });
   b(L(['Privacy', 'Integritet']), 'info', () => openUrl(WEB + 'privacy.html'));
   b(L(['Support', 'Support']), 'info', () => openUrl(WEB + 'support.html'));
-  text(c, '8bitcat', r.x + r.w / 2, r.y + r.h - 23, { align: 'c', color: PAL.cr4 });
-  text(c, `Puttering Pines ${VERSION}${G.appinfo ? ' · ' + G.appinfo : ''}`, r.x + r.w / 2, r.y + r.h - 12, { align: 'c', color: PAL.cr4 });
+  text(c, '8bitcat', r.x + r.w / 2, r.y + r.h - 23, { align: 'c', color: PAL.pa4 });
+  text(c, `Puttering Pines ${VERSION}${G.appinfo ? ' · ' + G.appinfo : ''}`, r.x + r.w / 2, r.y + r.h - 12, { align: 'c', color: PAL.pa4 });
 };
 
 const moreIcons = {};
@@ -616,7 +552,7 @@ M.more = (c) => {
 // spelets egen ruta före Apples fråga om notiser (efter första sänkta hålet)
 M.notis = (c) => {
   const r = modal(c, 214, 168, L(['A hole a day', 'Ett hål om dagen']), null);
-  drawScaled(c, Math.floor(G.t * 2) % 2 ? SPR.mossaHopp() : SPR.mossa(), r.x, r.y, 3);
+  drawMoss(c, r.x + 24, r.y + 56, { kind: 'flower', body: 0, t: G.t, seed: 2, scale: 3, shadow: false });
   para(c, L(['Nicely putted! A new hole opens every day. Shall the moss folk let you know?', 'Snyggt slag! Ett nytt hål öppnar varje dag. Ska mossfolket säga till?']), r.x + 52, r.y + 2, r.w - 54, { color: PAL.for1 });
   para(c, L(['At most one reminder a day. You can turn it off in the settings.', 'Högst en påminnelse om dagen. Du kan stänga av det i inställningarna.']), r.x + 2, r.y + 72, r.w - 4, { color: PAL.wd3, align: 'c' });
   button(c, r.x, r.y + r.h - 48, r.w, 24, L(['Yes, remind me', 'Ja, påminn mig']), () => { G.close(); askOnce(); }, { kind: 'gold', icon: 'bell' });

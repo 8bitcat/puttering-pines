@@ -1,0 +1,305 @@
+// Figurerna: mossfolket (parkens maskotar), banvakten på banan och folket på startskärmen.
+// Mossfolket och den lilla banvakten ritas pixel för pixel i små rutnät med tre–fyra toners skuggning (ljus uppe till
+// vänster) och en 1 px sel-out-kontur: en mörkare ton av grannfärgen, som i Cafe Tycoon (js/cafe-art.js outlined()).
+// Startskärmens banvakt och besökare kommer från figurmotorn i js/core/people.js (kopierad från Cafe Tycoon).
+// Allt cachas som små canvas per utseende och bildruta.
+import { PAL, rect, hash2, dither } from './gfx.js';
+import { drawPerson, makeLookRich } from './core/people.js';
+
+// ---------- färger som heltal 0xRRGGBB ----------
+const css = (c) => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
+function mul(c, f) { return ((Math.min(255, ((c >> 16) & 255) * f) | 0) << 16) | ((Math.min(255, ((c >> 8) & 255) * f) | 0) << 8) | (Math.min(255, (c & 255) * f) | 0); }
+function mix(a, b, t) { const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255; return (((ar + (((b >> 16) & 255) - ar) * t) | 0) << 16) | (((ag + (((b >> 8) & 255) - ag) * t) | 0) << 8) | ((ab + ((b & 255) - ab) * t) | 0); }
+const INK = 0x101a12;
+
+// ---------- pixelrutnät ----------
+const grid = (w, h) => ({ w, h, d: new Int32Array(w * h).fill(-1) });
+const gset = (G, x, y, c) => { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < G.w && y < G.h) G.d[y * G.w + x] = c; };
+const gget = (G, x, y) => (x >= 0 && y >= 0 && x < G.w && y < G.h ? G.d[y * G.w + x] : -1);
+// 1 px kontur runt figuren i en mörk ton av grannpixeln
+function outlined(G, ink = INK) {
+  const O = grid(G.w + 2, G.h + 2);
+  for (let y = 0; y < G.h; y++) for (let x = 0; x < G.w; x++) O.d[(y + 1) * O.w + x + 1] = G.d[y * G.w + x];
+  const src = O.d.slice();
+  for (let y = 0; y < O.h; y++) for (let x = 0; x < O.w; x++) {
+    if (src[y * O.w + x] !== -1) continue;
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= O.w || yy >= O.h) continue;
+      const n = src[yy * O.w + xx];
+      if (n === -1) continue;
+      O.d[y * O.w + x] = mix(mul(n, 0.4), ink, 0.5);
+      break;
+    }
+  }
+  return O;
+}
+function toCanvas(G, flip = false) {
+  const k = document.createElement('canvas'); k.width = G.w; k.height = G.h;
+  const g = k.getContext('2d'), im = g.createImageData(G.w, G.h);
+  for (let y = 0; y < G.h; y++) for (let x = 0; x < G.w; x++) {
+    const v = G.d[y * G.w + (flip ? G.w - 1 - x : x)];
+    if (v === -1) continue;
+    const i = (y * G.w + x) * 4;
+    im.data[i] = (v >> 16) & 255; im.data[i + 1] = (v >> 8) & 255; im.data[i + 2] = v & 255; im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  return k;
+}
+const CACHE = new Map();
+function cached(key, make) { let v = CACHE.get(key); if (!v) { v = make(); CACHE.set(key, v); } return v; }
+const ok = typeof document !== 'undefined';
+
+// =====================================================================================================
+// Mossfolket: runda mosstussar med stora ögon. Fem huvudbonader (grodd, flugsvamp, löv, ekollon, blomma)
+// och tre mossfärger. Bildrutor: 0 står · 1 blinkar · 2 hopsjunken (guppar) · 3 jublar (armarna upp, glad mun)
+// =====================================================================================================
+export const MOSS_KINDS = ['sprout', 'mushroom', 'leaf', 'acorn', 'flower'];
+const BODIES = [
+  { hi: 0xa9da7a, base: 0x74b24f, lo: 0x4c8b3a, dk: 0x2f5f2c, sp: 0x92c862 },   // mossgrön
+  { hi: 0xa2d9a2, base: 0x5ba679, lo: 0x3c7e5a, dk: 0x26583f, sp: 0x80c091 },   // blågrön
+  { hi: 0xdde88c, base: 0xa6bf54, lo: 0x76923b, dk: 0x4d6429, sp: 0xc3d76a },   // lav
+];
+const EYE = 0x1e1a26, SHINE = 0xffffff, BLUSH = 0xf0907c, MOUTH = 0x3a1e22, TONGUE = 0xd0503e;
+const FOOT = 0x6e4a2a, FOOT2 = 0x4a301a;
+
+function mossGrid(kind, bi, frame) {
+  const B = BODIES[bi % BODIES.length], G = grid(14, 17);
+  const sq = frame === 2, cheer = frame === 3;
+  const cx = 7, cy = sq ? 11.5 : 11, rx = sq ? 6.6 : 6, ry = sq ? 4.6 : 5.1;
+  const seed = bi * 7 + MOSS_KINDS.indexOf(kind);
+  // kroppen: ljus uppe till vänster, mörk kant nertill, mossfjun
+  for (let y = 0; y < 17; y++) for (let x = 0; x < 14; x++) {
+    const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry, r2 = nx * nx + ny * ny;
+    if (r2 > 1) {
+      if (r2 < 1.22 && ny < -0.35 && hash2(x, y, 31 + seed) % 3 === 0) gset(G, x, y, B.hi);   // tussar överst
+      continue;
+    }
+    const l = -0.5 * nx - 0.85 * ny;
+    let c;
+    if (l > 0.55) c = B.hi;
+    else if (l > 0.32) c = dither(x, y, (l - 0.32) / 0.23) ? B.hi : B.base;
+    else if (l > -0.3) c = B.base;
+    else if (l > -0.52) c = dither(x, y, (l + 0.52) / 0.22) ? B.base : B.lo;
+    else c = B.lo;
+    if (r2 > 0.72 && ny > 0.45) c = B.dk;
+    const h = hash2(x, y, 7 + seed);
+    if (c === B.base && h % 6 === 0) c = B.sp;
+    else if (c === B.lo && h % 5 === 0) c = B.base;
+    gset(G, x, y, c);
+  }
+  const top = Math.round(cy - ry);
+  // fötterna (små rötter)
+  for (const fx of [3, 9]) { gset(G, fx, 16, FOOT); gset(G, fx + 1, 16, FOOT2); }
+  // armarna
+  const ey = Math.round(cy) - 3;
+  if (cheer) {
+    for (const [x, y] of [[1, ey + 1], [0, ey], [0, ey - 1]]) gset(G, x, y, y === ey - 1 ? B.hi : B.base);
+    for (const [x, y] of [[12, ey + 1], [13, ey], [13, ey - 1]]) gset(G, x, y, y === ey - 1 ? B.hi : B.base);
+  } else {
+    gset(G, 0, ey + 4, B.lo); gset(G, 0, ey + 5, B.dk);
+    gset(G, 13, ey + 4, B.lo); gset(G, 13, ey + 5, B.dk);
+  }
+  // ansiktet
+  const L = [4, 5], R = [8, 9];
+  if (frame === 1) { for (const x of [...L, ...R]) gset(G, x, ey + 2, EYE); }
+  else if (cheer) { for (const [ox] of [[3], [8]]) { gset(G, ox, ey + 2, EYE); gset(G, ox + 1, ey + 1, EYE); gset(G, ox + 2, ey + 2, EYE); } }
+  else {
+    for (const x of [...L, ...R]) for (let y = ey; y < ey + 3; y++) gset(G, x, y, EYE);
+    gset(G, 4, ey, SHINE); gset(G, 8, ey, SHINE);
+  }
+  gset(G, 2, ey + 3, BLUSH); gset(G, 11, ey + 3, BLUSH);
+  if (cheer) { gset(G, 6, ey + 3, MOUTH); gset(G, 7, ey + 3, MOUTH); gset(G, 6, ey + 4, TONGUE); gset(G, 7, ey + 4, TONGUE); }
+  else { gset(G, 6, ey + 4, MOUTH); gset(G, 7, ey + 4, MOUTH); gset(G, 5, ey + 3, mul(B.lo, 0.8)); gset(G, 8, ey + 3, mul(B.lo, 0.8)); }
+  hat(G, kind, top);
+  return G;
+}
+
+function hat(G, kind, ty) {
+  if (kind === 'mushroom') {
+    const HI = 0xf48a6a, BA = 0xdc4a36, LO = 0xa02e28, DK = 0x6e1c1c, GILL = 0xf2e2c0, GILL2 = 0xcdb894;
+    for (let r = -5; r <= 0; r++) for (let x = 0; x < 14; x++) {
+      const nx = (x + 0.5 - 7) / 7.2, ny = (r + 0.5) / 5.6;
+      if (nx * nx + ny * ny > 1) continue;
+      const l = -0.55 * nx - 0.7 * ny;
+      gset(G, x, ty + r, r === 0 ? (x > 9 ? DK : LO) : l > 0.62 ? HI : l > 0.1 ? BA : LO);
+    }
+    for (let x = 2; x < 12; x++) gset(G, x, ty + 1, x % 2 ? GILL : GILL2);
+    for (const [x, r] of [[3, -3], [7, -4], [10, -2], [5, -1], [12, -1]]) { gset(G, x, ty + r, 0xfbf6ea); }
+    gset(G, 8, ty - 4, 0xfbf6ea);
+  } else if (kind === 'leaf') {
+    const HI = 0xe2ef86, BA = 0xb2d454, LO = 0x7aa23a, VEIN = 0x5d8a2e;
+    const a = -0.42, ca = Math.cos(a), sa = Math.sin(a), lx = 7.2, ly = ty - 1.6;
+    for (let y = ty - 7; y <= ty + 1; y++) for (let x = 0; x < 14; x++) {
+      const dx = x + 0.5 - lx, dy = y + 0.5 - ly, u = dx * ca + dy * sa, v = -dx * sa + dy * ca;
+      const len = 7.4, wid = 2.6 * (1 - (u / len) ** 2);
+      if (Math.abs(u) > len || Math.abs(v) > wid) continue;
+      gset(G, x, y, Math.abs(v) < 0.5 ? VEIN : v < -0.9 ? HI : v > 1.2 ? LO : BA);
+    }
+    gset(G, 1, ty + 1, VEIN); gset(G, 0, ty + 2, VEIN);
+  } else if (kind === 'acorn') {
+    const A = 0x9a6a3a, B2 = 0x7a4e28, HI = 0xc8945a, RIM = 0x5a3618;
+    for (let r = -3; r <= 1; r++) for (let x = 1; x < 13; x++) {
+      const nx = (x + 0.5 - 7) / 6.3, ny = (r + 0.5) / 4;
+      if (r < 1 && nx * nx + ny * ny > 1) continue;
+      if (r === 1 && (x < 2 || x > 11)) continue;
+      gset(G, x, ty + r, r === 1 ? RIM : (nx < -0.35 && r < -1) ? HI : (x + r) % 2 ? A : B2);
+    }
+    gset(G, 7, ty - 4, RIM); gset(G, 8, ty - 5, RIM); gset(G, 8, ty - 4, 0x6e4422);
+  } else if (kind === 'flower') {
+    const ST = 0x4f8a3c, P1 = 0xfbf6ea, P2 = 0xd9d0c4, C = 0xf2c43b, C2 = 0xc88a1c;
+    for (let r = 1; r <= 3; r++) gset(G, 9, ty - r + 1, ST);
+    gset(G, 10, ty - 1, 0x76b453); gset(G, 11, ty - 2, 0x76b453);
+    const fx = 9, fy = ty - 4;
+    for (const [dx, dy, c] of [[-1, 0, P1], [1, 0, P2], [0, -1, P1], [0, 1, P2], [-1, -1, P1], [1, 1, P2], [-1, 1, P2], [1, -1, P1]]) gset(G, fx + dx, fy + dy, c);
+    gset(G, fx, fy, C); gset(G, fx + 1, fy + 1, C2);
+  } else { // grodd
+    const ST = 0x4f8a3c, HI = 0xb8e070, BA = 0x86c456, LO = 0x5a9a3c;
+    for (let r = 0; r <= 2; r++) gset(G, 7, ty - r, ST);
+    for (const [x, y, c] of [[5, -3, HI], [6, -3, BA], [4, -4, HI], [5, -4, HI], [6, -2, LO]]) gset(G, x, ty + y, c);
+    for (const [x, y, c] of [[8, -3, BA], [9, -4, BA], [10, -4, HI], [9, -3, LO], [10, -5, HI]]) gset(G, x, ty + y, c);
+  }
+}
+
+// figuren som canvas (16×19 med konturen); fötterna står mitt på nedersta raden
+export function mossSprite(kind = 'sprout', body = 0, frame = 0, flip = false) {
+  if (!ok) return null;
+  if (!MOSS_KINDS.includes(kind)) kind = 'sprout';
+  return cached(`m:${kind}:${body}:${frame}:${flip ? 1 : 0}`, () => toCanvas(outlined(mossGrid(kind, body, frame)), flip));
+}
+
+// o: { kind, body, t, cheer, flip, seed, scale, shadow }
+// (x, y) = mitt under fötterna
+export function drawMoss(c, x, y, o = {}) {
+  const t = o.t || 0, seed = o.seed || 0, s = o.scale || 1;
+  let frame = 0, lift = 0;
+  if (o.cheer) {
+    const k = (t * 2.6 + seed * 0.37) % 1;
+    lift = Math.round(Math.sin(k * Math.PI) * 5);
+    frame = k < 0.12 || k > 0.9 ? 2 : 3;
+  } else {
+    const blink = (t + seed * 1.37) % 3.9 < 0.14;
+    const bob = (t * 0.8 + seed * 0.29) % 1;
+    frame = blink ? 1 : bob < 0.1 ? 2 : 0;
+  }
+  const im = mossSprite(o.kind, o.body || 0, frame, o.flip);
+  if (!im) return;
+  x = Math.round(x); y = Math.round(y);
+  if (o.shadow !== false) {
+    const sw = Math.max(6, 10 - lift);
+    rect(c, x - (sw >> 1) * s, y - s, sw * s, 2 * s, PAL.shadow);
+  }
+  if (s === 1) c.drawImage(im, x - 8, y - 18 - lift);
+  else { c.save(); c.imageSmoothingEnabled = false; c.drawImage(im, x - 8 * s, y - (18 + lift) * s, im.width * s, im.height * s); c.restore(); }
+}
+
+// mossgubbe som pratar (guiden): stilla, blinkar och guppar
+export function drawMossGuide(c, x, y, t, scale = 1) { drawMoss(c, x, y, { kind: 'sprout', body: 0, t, seed: 3, scale, shadow: false }); }
+
+// åskådarna vid hålet (play.js). Samma platser som förut: course.js spectators().
+export function drawSpectators(c, list, ox, oy, t, cheer) {
+  for (const [i, s] of list.entries()) {
+    const h = hash2(s.tx, s.ty, 5);
+    drawMoss(c, ox + s.x, oy + s.y + 8, { kind: MOSS_KINDS[(h + i * 2) % MOSS_KINDS.length], body: ((h >>> 4) + i) % 3, t, cheer, flip: s.flip, seed: i * 3 + (h % 7) });
+  }
+}
+
+// =====================================================================================================
+// Banvakten på banan: 12×18 px (14×20 med konturen), grön keps med guldmärke, orange dunväst över kakiskjorta.
+// Klubban ritas för sig, från händerna till bollen, så att den alltid pekar rätt.
+// =====================================================================================================
+const RANGER_ROWS = [
+  '....cccc....',
+  '...cCCcccc..',
+  '..cCcccYcc..',
+  '..kkkkkkkkKK',
+  '..hhssssss..',
+  '..hssesseS..',
+  '..hssssssS..',
+  '...smmssS...',
+  '....SSSS....',
+  '..aVvwwvvA..',
+  '..aVvvwvvuA.',
+  '.aAVvvwvvuaa',
+  '.sAVvvvvvuss',
+  '..uuuuuuuu..',
+  '...ppqPPP...',
+  '...pp..PP...',
+  '...pp..PP...',
+  '..bbB..bbbB.',
+];
+const RANGER_PAL = {
+  c: 0x3f6b35, C: 0x5f9248, k: 0x26421f, K: 0x1f361a, Y: 0xf2d34b,
+  h: 0x6b4226, s: 0xf0c6a0, S: 0xd39a78, e: 0x2a1c1c, m: 0xc07a66,
+  v: 0xd06a28, V: 0xf09450, u: 0x9a4a1e, a: 0xe6d08e, A: 0xc4a864, w: 0xf6ead0,
+  p: 0x5e4a30, q: 0x4a3a24, P: 0x3e3020, b: 0x2e2218, B: 0x4a3a2a,
+};
+function rangerGrid(blink) {
+  const G = grid(12, 18);
+  RANGER_ROWS.forEach((r, y) => { for (let x = 0; x < r.length; x++) { let ch = r[x]; if (blink && ch === 'e') ch = 'S'; const col = RANGER_PAL[ch]; if (col != null) gset(G, x, y, col); } });
+  return G;
+}
+export function rangerSprite(blink = false, flip = false) {
+  if (!ok) return null;
+  return cached(`r:${blink ? 1 : 0}:${flip ? 1 : 0}`, () => toCanvas(outlined(rangerGrid(blink)), flip));
+}
+function line(c, x0, y0, x1, y1, col, col2) {
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy, i = 0;
+  for (;;) {
+    rect(c, x0, y0, 1, 1, col2 && i < 2 ? col2 : col); i++;
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+// bx, by: bollen på skärmen. aim: { angle, power } eller null. Banvakten står snett bakom bollen och siktar.
+export function drawRanger(c, bx, by, aim, t) {
+  const a = aim ? aim.angle : -Math.PI / 2, pw = aim ? aim.power : 0;
+  const sx = Math.round(bx - Math.cos(a) * 9 - Math.sin(a) * 6), sy = Math.round(by - Math.sin(a) * 9 + Math.cos(a) * 6);
+  const flip = bx < sx, fy = sy + 6;
+  rect(c, sx - 5, fy - 1, 11, 2, PAL.shadow); rect(c, sx - 4, fy + 1, 9, 1, PAL.shadow);
+  const blink = (t % 3.3) < 0.13;
+  c.drawImage(rangerSprite(blink, flip), sx - 7, fy - 19);
+  // klubban: från händerna till strax bakom bollen (längre bak ju hårdare slag)
+  const hx = sx + (flip ? -5 : 5), hy = fy - 6;
+  const sway = aim ? 0 : Math.round(Math.sin(t * 2.2));
+  const back = 3 + pw * 7;
+  const kx = bx - Math.cos(a) * back + sway, ky = by - Math.sin(a) * back + 1;
+  line(c, hx, hy, kx, ky, '#b9b6aa', '#3d1d0e');
+  rect(c, kx - 1, ky, 3, 2, '#53524b'); rect(c, kx - 1, ky, 3, 1, '#d6d2c2');
+}
+
+// =====================================================================================================
+// Startskärmen: banvakten (figurmotorn, 24×40) med putter, och besökare som promenerar i parken.
+// =====================================================================================================
+export const RANGER_LOOK = {
+  skin: '#f0c6a0', hair: '#6b4226', style: 'short', hat: 'cap', cap: '#3f6b35', top: 'downVest', shirt: '#d06a28', accent: '#e6d08e',
+  bottom: 'cargo', pants: '#5e4a30', shoes: '#2e2218', build: 5, glasses: false, beard: false, phones: false, bag: null, kid: false,
+};
+// (fx, fy) = fötterna. swing: -1 (bakåt) … 0 (vid bollen) … 1 (genomsvingen). Putterns huvud hamnar vid (fx + 9, fy - 1).
+export function drawRangerBig(c, fx, fy, swing = 0) {
+  drawPerson(c, fx, fy, RANGER_LOOK, 'right', 0);
+  const hx = fx + 2, hy = fy - 16;
+  const kx = fx + 9 + Math.round(swing * 5), ky = fy - 1 - Math.round(Math.abs(swing) * 2);
+  line(c, hx, hy, kx, ky, '#c9c6ba');
+  line(c, hx + 1, hy, kx + 1, ky, '#8a877c');
+  rect(c, hx, hy - 1, 2, 3, '#3d1d0e');
+  rect(c, kx - 2, ky, 5, 2, '#53524b'); rect(c, kx - 2, ky, 5, 1, '#d6d2c2');
+  // händerna på greppet
+  rect(c, hx, hy + 1, 2, 2, '#f0c6a0'); rect(c, hx + 1, hy + 2, 1, 1, '#d39a78');
+}
+function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const visitors = [];
+export function visitor(i) {
+  while (visitors.length <= i) { const L = makeLookRich(rng(9137 + visitors.length * 7919)); L.kid = false; L.build = 5; L.bag = null; L.phones = false; visitors.push(L); }
+  return visitors[i];
+}
+// promenerande besökare; dir 'left' | 'right'
+export function drawWalker(c, x, y, i, dir, t) {
+  const fr = Math.floor(t * 5) % 4, frame = [1, 3, 2, 3][fr];
+  drawPerson(c, x, y, visitor(i), dir, frame);
+}
+export { css, mix, mul };

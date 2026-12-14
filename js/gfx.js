@@ -15,7 +15,21 @@ export const PAL = {
   rd0: '#f49a7a', rd1: '#e0563f', rd2: '#a8342a', rd3: '#6e1f1c',
   sky0: '#ffcf86', sky1: '#e08a4a', sky2: '#a85a3a',
   white: '#fbfbf2', ink: '#1b2a1f', shadow: 'rgba(8,16,10,0.35)',
+  // gränssnittets ram (2026-12-14): mörkt furu/valnöt, mässing, pergament, varmt bläck
+  pn0: '#a06c43', pn1: '#7a4b2c', pn2: '#613a22', pn3: '#472918', pn4: '#24140b',
+  br0: '#fff3c0', br1: '#f2c94e', br2: '#c58f2a', br3: '#7e5016',
+  pa0: '#fdf6e2', pa1: '#f4e8c8', pa2: '#e8d7aa', pa3: '#cfb47e', pa4: '#9a7b4b',
+  ink2: '#2b1a0e', veil: 'rgba(10,14,8,0.74)',
 };
+
+// färghjälp för gränssnittet: blanda och skugga #rrggbb
+const hx = (s) => parseInt(s.slice(1, 7), 16);
+const cs = (n) => '#' + (n & 0xffffff).toString(16).padStart(6, '0');
+export function mixc(a, b, t) {
+  const A = hx(a), B = hx(b), f = (s) => Math.round(((A >> s) & 255) + (((B >> s) & 255) - ((A >> s) & 255)) * t);
+  return cs((f(16) << 16) | (f(8) << 8) | f(0));
+}
+export const shade = (a, k) => mixc(a, k < 1 ? '#000000' : '#ffffff', k < 1 ? 1 - k : k - 1);
 
 export const cv = typeof document !== 'undefined' ? document.getElementById('game') : null;
 export const ctx = cv ? cv.getContext('2d') : null;
@@ -139,32 +153,128 @@ const ICONS = {
   home: ['.....kk.....', '....kook....', '...kooook...', '..kooooook..', '.kooooooook.', 'kkkkkkkkkkkk', '.kcccccccck.', '.kcckkkccck.', '.kcckykccck.', '.kcckkkccck.', '.kcccccccck.', '.kkkkkkkkkk.'],
   guide: ['...kkkkkk...', '..kccccccck.', '.kcckkkkccck', '.kckccccckck', '.kcccccckcck', '.kcccccckcck', '.kccccckccck', '.kcccckcccck', '.kcccccccck.', '.kcccckcccck', '..kccccccck.', '...kkkkkk...'],
 };
+// Omritade ikoner (2026-12-14). Utan 'k' får ikonen sin kontur automatiskt (se iconSprite).
+Object.assign(IP, { Z: PAL.au0, h: PAL.wd0, p: PAL.rd0, l: PAL.gr3, L: PAL.gr4, d: PAL.st3, q: PAL.st0, e: PAL.pa1, E: PAL.pa3, m: PAL.wa0, B: PAL.wd4, u: '#efc39a', U: '#c98d62', n: PAL.pn1, N: PAL.pn3 });
+Object.assign(ICONS, {
+  gift: ['..rr....rr..', '.rppr..rppr.', '.rRprrrrpRr.', '..rrrrrrrr..', 'ZZZZZppZZZZY', 'yyyyyrRyyyyY', 'YYYYYrRYYYYY', '.yyyyrRyyyY.', '.yyyyrRyyyY.', '.yyyyrRyyyY.', '.YYYYrRYYYY.', '.YYYYRRYYYY.'],
+  map: ['eeeEEEEeeeee', 'ellEEEERepRe', 'lllEEEEeeRee', 'eleEEEEReRpe', 'eeeEEERReeee', 'eeeEERRElle.', 'eeeEEEEElll.', 'eeeREEEeele.', 'eeREEEEeeeee', 'eRREEEEeeGee', 'eeeEEEEeeeee', '............'],
+  shop: ['....BBBB....', '...BOOOOB...', '...BO..OB...', '.hhhhhhhhhh.', 'hhhhhhhhhhhh', 'oooooooooooO', 'OOOOOZyOOOOO', 'oooooyYooooO', 'ooooooooooOO', 'ooooooooooOO', 'OOOOOOOOOOOO', '.OOOOOOOOOO.'],
+  trophy: ['..ZZZZZZZZ..', 'yy.ZZyyyY.yy', 'y..ZyyyyY..y', 'y..ZyyyyY..y', '.yyZyyyyYyy.', '...ZyyyyY...', '....yyYY....', '.....yY.....', '.....yY.....', '...ZZyyYY...', '..OOOOOOOO..', '..BBBBBBBB..'],
+  friends: ['.......UUU..', '..uuu.uuuuU.', '.uuuuuuBuBU.', '.uBuBuuuuuU.', '.uuuuU.UUU..', '..UUU.yyyyy.', '.lllllyyyyyY', 'llllllyyyyyY', 'lllllllyyyYY', 'lggggggYYYYY', 'gGGGGGGYYYYY', '............'],
+  sun: ['.....yy.....', '.yy..yy..yy.', '.yy......yy.', '....ZZyy....', '...ZZyyyY...', 'yy.ZyyyyY.yy', 'yy.yyyyYY.yy', '...yyyYYY...', '....yYYY....', '.yy......yy.', '.yy..yy..yy.', '.....yy.....'],
+  check: ['............', '..........ll', '.........lll', '........lll.', '.......lll..', 'll....lll...', 'lll..lll....', '.lllllll....', '..lllll.....', '...lll......', '....l.......', '............'],
+  play: ['............', '..LL........', '..llll......', '..llllll....', '..llllllll..', '..lllllllll.', '..lllllllll.', '..llllllgg..', '..llllgg....', '..llgg......', '..gg........', '............'],
+  home: ['.....RR.....', '....RrrR....', '...RrrrrR...', '..RrrrrrrR..', '.RrrrrrrrrR.', 'RRRRRRRRRRRR', '.eeeeeeeeeE.', '.eeennneeeE.', '.eeenNneamE.', '.eeenNneeeE.', '.EEEnNnEEEE.', '............'],
+  next: ['............', 'LL....LL....', 'lll...lll...', 'llll..llll..', 'lllll.lllll.', 'llllllllllll', 'lllllglllllg', 'llllg.llllg.', 'lllg..lllg..', 'llg...llg...', 'gg....gg....', '............'],
+  close: ['............', '.ee......ee.', '.eee....eee.', '..eee..eee..', '...eeeeee...', '....eeee....', '....eeee....', '...eeeeee...', '..eee..eee..', '.eee....eee.', '.ee......ee.', '............'],
+  back: ['............', '.....ee.....', '....eee.....', '...eee......', '..eeeeeeeee.', '.eeeeeeeeee.', '.eeeeeeeeee.', '..eeeeeeeee.', '...eee......', '....eee.....', '.....ee.....', '............'],
+  pause: ['............', '.eeee..eeee.', '.eeeE..eeeE.', '.eeeE..eeeE.', '.eeeE..eeeE.', '.eeeE..eeeE.', '.eeeE..eeeE.', '.eeeE..eeeE.', '.eeeE..eeeE.', '.eeeE..eeeE.', '.EEEE..EEEE.', '............'],
+  share: ['.....ll.....', '....llll....', '...llllll...', '..llllllll..', '....llll....', '....llll....', 'eee.gggg.eee', 'eee......eee', 'eee......eee', 'eeeeeeeeeeee', 'eeeeeeeeeeeE', 'EEEEEEEEEEEE'],
+  retry: ['....yyyy....', '..yyZZZZyy..', '.yZy....yyy.', '.yy.....yyy.', 'yy.....yyyyy', 'yy......yyy.', 'yy.......y..', 'yy..........', '.yy.....yy..', '.yyy...yyY..', '..YyyyyyY...', '....YYYY....'],
+  club: ['.........ss.', '........sqs.', '.......sqs..', '......sqs...', '.....sqs....', '....sqs.....', '...sqs......', '..sqs.......', '.sqsSSS.....', 'qqqqqqqS....', 'SSSSSSSS....', '............'],
+  lock: ['...sssss....', '..sqqqqqs...', '..sq...Ss...', '..sq...Ss...', 'yyyyyyyyyyy.', 'yZZZZZZZZYy.', 'yZyyyByyyYy.', 'yZyyBByyyYy.', 'yZyyyByyyYy.', 'yYYYYYYYYYy.', 'YYYYYYYYYYY.', '............'],
+  calendar: ['.d..d..d..d.', 'RdRRdRRdRRdR', 'rrrrrrrrrrrR', 'RRRRRRRRRRRR', 'eeeeeeeeeeeE', 'eEeEeEeEeEeE', 'eeeeeeeeeeeE', 'eEeEeEeEyyeE', 'eeeeeeeeyyeE', 'eEeEeEeEeEeE', 'eeeeeeeeeeeE', 'EEEEEEEEEEEE'],
+  hammer: ['.dddddd.....', 'dqqqqqqd....', 'dssssssSd...', '.ddddssd....', '.....hO.....', '.....hO.....', '.....hO.....', '.....hO.....', '.....hO.....', '.....hO.....', '.....hO.....', '.....OO.....'],
+  restore: ['....yyyy....', '..yyZZZZyy..', '.yZy....yyy.', '.yy......y..', 'yy..........', 'yy....yyyyy.', 'yy....ZyyyY.', 'yy.....yyyY.', '.yy...yyyyY.', '.yyy.yyY.yY.', '..YyyyyY..Y.', '....YYY.....'],
+  info: ['...aaaaaa...', '..aaaaaaaaA.', '.aaaaeeaaaAA', 'aaaaaeeaaaaA', 'aaaaaaaaaaaA', 'aaaaeeeaaaaA', 'aaaaaeeaaaaA', 'aaaaaeeaaaaA', 'aaaaaeeaaaaA', '.aaaeeeeaaA.', '..aAaaaaAA..', '...AAAAAA...'],
+  guide: ['...eeeeee...', '..eeeeeeeeE.', '.eeeddddeeEE', 'eeedeeeedeeE', 'eeeeeeeedeeE', 'eeeeeeedeeeE', 'eeeeeedeeeeE', 'eeeeeedeeeeE', 'eeeeeeeeeeeE', '.eeeeedeeeE.', '..eEeeeeEE..', '...EEEEEE...'],
+});
+// Ikonbygget (sel-out som i Cafe Tycoon): fyllnaden får ljus kant upptill/vänster och skugga nedtill/höger, 'k' och den
+// automatiska konturen blir en mörkare ton av grannfärgen, och hela ikonen får en mjuk skugga snett nedåt. → 14×14
+function iconSprite(name, rows) {
+  const key = 'i2_' + name;
+  if (sprCache.has(key)) return sprCache.get(key);
+  if (typeof document === 'undefined') return null;
+  const N = 14, at = (x, y) => (x < 1 || y < 1 || x > 12 || y > 12 ? '.' : (rows[y - 1][x - 1] || '.'));
+  const isFill = (ch) => ch !== '.' && ch !== 'k' && IP[ch];
+  const out = Array.from({ length: N }, () => new Array(N).fill(null));
+  const INK = PAL.pn4;
+  const selout = (x, y) => { for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) { const ch = at(x + dx, y + dy); if (isFill(ch)) return mixc(shade(IP[ch], 0.42), INK, 0.45); } return INK; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const ch = at(x, y);
+    if (ch === 'k') { out[y][x] = selout(x, y); continue; }
+    if (isFill(ch)) {
+      let col = IP[ch];
+      const up = at(x, y - 1), lf = at(x - 1, y), dn = at(x, y + 1), rt = at(x + 1, y);
+      if (!isFill(up) || !isFill(lf)) col = mixc(col, '#ffffff', ch === 'y' || ch === 'Z' || ch === 'e' ? 0.4 : 0.26);
+      else if (!isFill(dn) || !isFill(rt)) col = shade(col, 0.8);
+      out[y][x] = col; continue;
+    }
+    // tom ruta intill fyllnad → automatisk kontur
+    for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) if (isFill(at(x + dx, y + dy))) { out[y][x] = selout(x, y); break; }
+  }
+  const k = document.createElement('canvas'); k.width = N + 1; k.height = N + 1;
+  const g = k.getContext('2d');
+  g.fillStyle = 'rgba(16,8,4,0.38)';
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (out[y][x] && !(out[y + 1]?.[x + 1])) g.fillRect(x + 1, y + 1, 1, 1);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (out[y][x]) { g.fillStyle = out[y][x]; g.fillRect(x, y, 1, 1); }
+  sprCache.set(key, k);
+  return k;
+}
 export function icon(c, name, x, y) {
   const rows = ICONS[name];
   if (!rows) { rect(c, x + 3, y + 3, 10, 10, PAL.for3); text(c, (name[0] || '?').toUpperCase(), x + 8, y + 4, { align: 'c', color: PAL.au1 }); return; }
-  draw(c, sprite('i_' + name, rows.map((r) => r.replace(/ /g, '')), IP), x + 2, y + 2);
+  draw(c, iconSprite(name, rows.map((r) => r.replace(/ /g, ''))), x + 1, y + 1);
 }
 
 // ---------- rutor och paneler i spelets stil: skyltar av trä, näver och mossa ----------
 const pats = new Map();
+const PAT_SIZE = { plank: [128, 16], birch: [32, 32], moss: [32, 32], forest: [32, 32] };
 function makePat(name) {
-  const k = document.createElement('canvas'); k.width = 16; k.height = 16;
+  const [W, H] = PAT_SIZE[name] || [16, 16];
+  const k = document.createElement('canvas'); k.width = W; k.height = H;
   const g = k.getContext('2d');
   const px = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
+  const TAU = Math.PI * 2;
   if (name === 'plank') {
-    g.fillStyle = PAL.wd1; g.fillRect(0, 0, 16, 16);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const h = hash2(x, y, 7); if (y % 8 === 7) px(x, y, PAL.wd3); else if (h % 9 === 0) px(x, y, PAL.wd2); else if (h % 13 === 0) px(x, y, PAL.wd0); }
-    for (let x = 0; x < 16; x++) if (hash2(x, 0, 3) % 3 === 0) px(x, 3, PAL.wd2);
+    // mörka furubrädor, 8 px höga: lugna ådringsstreck av olika längd, fog nedtill, ljus kant upptill, få stötfogar och en kvist
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const row = y >> 3, ly = y & 7, base = row ? mixc(PAL.pn1, PAL.pn2, 0.16) : PAL.pn1;
+      let col = base;
+      if (hash2(x >> 3, y, 13 + row) % 5 === 0 && ly > 0 && ly < 7) col = mixc(base, PAL.pn2, 0.3);
+      if (ly === 0) col = mixc(base, PAL.pn0, 0.5);
+      if (ly === 7) col = PAL.pn3;
+      px(x, y, col);
+    }
+    for (let i = 0; i < 18; i++) {
+      const h = hash2(i, 5, 77), row = i & 1, x0 = h % W, len = 10 + ((h >> 8) % 26), ly = 1 + ((h >> 16) % 6), dark = i % 3 !== 0;
+      const base = row ? mixc(PAL.pn1, PAL.pn2, 0.16) : PAL.pn1, col = dark ? mixc(base, PAL.pn2, 0.85) : mixc(base, PAL.pn0, 0.38);
+      const bend = (h >> 20) % len;
+      for (let k = 0; k < len; k++) { const yy = ly + (k > bend && ly < 6 ? 1 : 0); px((x0 + k) % W, row * 8 + yy, col); }
+    }
+    for (const [jx, row] of [[52, 0], [118, 1]]) for (let ly = 0; ly < 7; ly++) { px(jx, row * 8 + ly, PAL.pn3); px(jx + 1, row * 8 + ly, mixc(PAL.pn1, PAL.pn0, 0.35)); }
+    const kx = 86, ky = 4;
+    for (const [dx, dy, c2] of [[0, 0, PAL.pn3], [1, 0, PAL.pn3], [-1, 0, PAL.pn2], [2, 0, PAL.pn2], [0, -1, PAL.pn2], [1, -1, PAL.pn2], [0, 1, PAL.pn2], [1, 1, mixc(PAL.pn1, PAL.pn0, 0.4)], [-2, 0, mixc(PAL.pn1, PAL.pn2, 0.5)], [3, 0, mixc(PAL.pn1, PAL.pn2, 0.5)]]) px(kx + dx, ky + dy, c2);
   } else if (name === 'birch') {
-    g.fillStyle = PAL.cr1; g.fillRect(0, 0, 16, 16);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const h = hash2(x, y, 11); if (h % 23 === 0) px(x, y, PAL.cr2); }
-    for (const [x, y, l] of [[2, 3, 3], [9, 7, 2], [5, 12, 4], [12, 1, 2]]) for (let i = 0; i < l; i++) px(x + i, y, PAL.cr3);
+    // pergament: mjukt flammigt, glesa fibrer och prickar
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const m = (hash2(x >> 3, y >> 2, 21) % 100) / 100;
+      let col = dither(x, y, m * 0.55) ? mixc(PAL.pa1, PAL.pa2, 0.35) : PAL.pa1;
+      const h = hash2(x, y, 23);
+      if (h % 97 === 0) col = mixc(PAL.pa1, PAL.pa3, 0.45);
+      else if (h % 61 === 0) col = PAL.pa0;
+      px(x, y, col);
+    }
+    for (const [x, y, l] of [[3, 5, 4], [19, 13, 3], [9, 24, 5], [24, 28, 3], [27, 3, 2]]) for (let i = 0; i < l; i++) px(x + i, y, mixc(PAL.pa1, PAL.pa2, 0.8));
   } else if (name === 'moss') {
-    g.fillStyle = PAL.for2; g.fillRect(0, 0, 16, 16);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const h = hash2(x, y, 5); if (h % 7 === 0) px(x, y, PAL.for3); else if (h % 31 === 0) px(x, y, PAL.for4); }
+    // mörk mossa: lugn grund med små tuvor (ljus topp, mörk fot)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const m = (hash2(x >> 2, y >> 2, 5) % 100) / 100;
+      px(x, y, dither(x, y, m * 0.5) ? mixc(PAL.for2, PAL.for1, 0.5) : PAL.for2);
+    }
+    for (let i = 0; i < 6; i++) {
+      const h = hash2(i, 7, 31), tx = h % W, ty = (h >> 8) % H;
+      const lt = mixc(PAL.for2, PAL.for3, 0.6); px(tx, ty, lt); px((tx + 1) % W, ty, lt); px((tx + 1) % W, (ty + 1) % H, mixc(PAL.for2, PAL.for1, 0.7));
+    }
   } else if (name === 'forest') {
-    g.fillStyle = PAL.for1; g.fillRect(0, 0, 16, 16);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const h = hash2(x, y, 9); if (h % 11 === 0) px(x, y, PAL.for2); else if (h % 41 === 0) px(x, y, PAL.for0); }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const m = (hash2(x >> 3, y >> 3, 9) % 100) / 100;
+      let col = dither(x, y, m * 0.35) ? PAL.for2 : PAL.for1;
+      if (hash2(x, y, 19) % 47 === 0) col = PAL.for0;
+      px(x, y, col);
+    }
+    // små granbarr
+    for (let i = 0; i < 5; i++) { const h = hash2(i, 3, 41), bx = h % W, by = (h >> 8) % H; px(bx, by, PAL.for3); px((bx + 1) % W, (by + 1) % H, PAL.for3); px((bx + 2) % W, by, PAL.for2); }
   }
   return k;
 }
@@ -173,21 +283,49 @@ export function fillPat(c, name, x, y, w, h) {
   if (!p) { p = c.createPattern(makePat(name), 'repeat'); pats.set(name, p); }
   c.save(); c.translate(Math.round(x), Math.round(y)); c.fillStyle = p; c.fillRect(0, 0, Math.round(w), Math.round(h)); c.restore();
 }
-// kind: 'plank' (träskylt), 'birch' (näverpapper), 'moss' (mörk mossa)
+// mässingsspik 2×2
+export function nail(c, x, y) { rect(c, x, y, 2, 2, PAL.br2); rect(c, x, y, 1, 1, PAL.br0); rect(c, x + 1, y + 1, 1, 1, PAL.br3); }
+// rundad ram: fyller (x,y,w,h) utom de fyra hörnpixlarna
+export function rrect(c, x, y, w, h, col) { rect(c, x + 1, y, w - 2, h, col); rect(c, x, y + 1, w, h - 2, col); }
+function dropShadow(c, x, y, w, h) { rect(c, x + 1, y + h, w - 1, 1, 'rgba(6,8,4,0.5)'); rect(c, x + 2, y + h + 1, w - 3, 1, 'rgba(6,8,4,0.22)'); }
+// kind: 'plank' (mörk furuskylt med mässingsspik), 'birch' (pergament), 'moss' (mörk mossa i träram)
 export function panel(c, x, y, w, h, kind = 'birch') {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
-  const K = {
-    plank: { edge: PAL.wd4, hi: PAL.wd0, lo: PAL.wd3 },
-    birch: { edge: PAL.wd3, hi: PAL.white, lo: PAL.cr3 },
-    moss: { edge: PAL.for0, hi: PAL.for4, lo: PAL.for1 },
-  }[kind] || { edge: PAL.wd3, hi: PAL.white, lo: PAL.cr3 };
-  rect(c, x + 1, y + h, w - 1, 2, PAL.shadow);
-  rect(c, x + 1, y, w - 2, h, K.edge); rect(c, x, y + 1, w, h - 2, K.edge);
-  fillPat(c, kind, x + 1, y + 1, w - 2, h - 2);
-  rect(c, x + 2, y + 1, w - 4, 1, K.hi); rect(c, x + 1, y + 2, 1, h - 4, K.hi);
-  rect(c, x + 2, y + h - 2, w - 4, 1, K.lo); rect(c, x + w - 2, y + 2, 1, h - 4, K.lo);
-  if (kind === 'plank') for (const [nx, ny] of [[x + 3, y + 3], [x + w - 5, y + 3], [x + 3, y + h - 5], [x + w - 5, y + h - 5]]) { rect(c, nx, ny, 2, 2, PAL.st3); rect(c, nx, ny, 1, 1, PAL.st1); }
-  if (kind === 'birch') { rect(c, x + 1, y + 1, 3, 1, PAL.gr1); rect(c, x + 1, y + 1, 1, 3, PAL.gr1); rect(c, x + w - 4, y + h - 2, 3, 1, PAL.gr1); rect(c, x + w - 2, y + h - 4, 1, 3, PAL.gr1); }
+  if (w < 4 || h < 4) return;
+  dropShadow(c, x, y, w, h);
+  if (kind === 'plank') {
+    rrect(c, x, y, w, h, PAL.pn4);
+    fillPat(c, 'plank', x + 1, y + 1, w - 2, h - 2);
+    rect(c, x + 2, y + 1, w - 4, 1, PAL.pn0); rect(c, x + 1, y + 2, 1, h - 4, mixc(PAL.pn1, PAL.pn0, 0.6));
+    rect(c, x + 2, y + h - 2, w - 4, 1, PAL.pn3); rect(c, x + w - 2, y + 2, 1, h - 4, PAL.pn3);
+    if (w >= 48 && h >= 24) {   // inskuren list runt kanten
+      rect(c, x + 3, y + 3, w - 6, 1, PAL.pn3); rect(c, x + 3, y + 4, 1, h - 7, PAL.pn3);
+      rect(c, x + 4, y + h - 4, w - 7, 1, mixc(PAL.pn1, PAL.pn0, 0.5)); rect(c, x + w - 4, y + 4, 1, h - 7, mixc(PAL.pn1, PAL.pn0, 0.5));
+    }
+    if (w >= 20 && h >= 14) for (const [nx, ny] of [[x + 2, y + 2], [x + w - 4, y + 2], [x + 2, y + h - 4], [x + w - 4, y + h - 4]]) nail(c, nx, ny);
+  } else if (kind === 'moss') {
+    rrect(c, x, y, w, h, PAL.pn4);
+    rect(c, x + 1, y + 1, w - 2, h - 2, PAL.pn2);
+    rect(c, x + 2, y + 1, w - 4, 1, PAL.pn0); rect(c, x + 1, y + 2, 1, h - 4, PAL.pn1);
+    rect(c, x + 2, y + 2, w - 4, h - 4, PAL.for0);
+    fillPat(c, 'moss', x + 3, y + 3, w - 6, h - 6);
+    rect(c, x + 3, y + h - 3, w - 6, 1, mixc(PAL.for2, PAL.for4, 0.5)); rect(c, x + w - 3, y + 3, 1, h - 6, mixc(PAL.for2, PAL.for4, 0.35));
+    if (w >= 40 && h >= 30) for (const [nx, ny] of [[x + 1, y + 1], [x + w - 3, y + 1], [x + 1, y + h - 3], [x + w - 3, y + h - 3]]) nail(c, nx, ny);
+  } else {
+    rrect(c, x, y, w, h, PAL.pn3);
+    fillPat(c, 'birch', x + 1, y + 1, w - 2, h - 2);
+    rect(c, x + 2, y + 1, w - 4, 1, PAL.pa0); rect(c, x + 1, y + 2, 1, h - 4, PAL.pa0);
+    rect(c, x + 2, y + h - 2, w - 4, 1, PAL.pa2); rect(c, x + w - 2, y + 2, 1, h - 4, PAL.pa2);
+    if (h >= 16 && w >= 24) {   // prickad stämpelkant
+      c.fillStyle = mixc(PAL.pa2, PAL.pa3, 0.6);
+      for (let i = x + 3; i < x + w - 3; i += 2) { c.fillRect(i, y + 2, 1, 1); c.fillRect(i, y + h - 3, 1, 1); }
+      for (let j = y + 4; j < y + h - 3; j += 2) { c.fillRect(x + 2, j, 1, 1); c.fillRect(x + w - 3, j, 1, 1); }
+    }
+    // hörnlappar
+    if (w >= 30 && h >= 20) for (const [cx2, cy2, sx, sy] of [[x + 1, y + 1, 1, 1], [x + w - 2, y + 1, -1, 1], [x + 1, y + h - 2, 1, -1], [x + w - 2, y + h - 2, -1, -1]]) {
+      rect(c, cx2, cy2, 1, 1, PAL.pa4); rect(c, cx2 + sx, cy2, 1, 1, PAL.pa3); rect(c, cx2, cy2 + sy, 1, 1, PAL.pa3);
+    }
+  }
 }
 
 // rastrerat sken (lyser upp utan mjuk gradient)
