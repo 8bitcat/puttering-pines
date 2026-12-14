@@ -130,7 +130,7 @@ export function drawHome(c, dt) {
   text(c, nh ? `${L(AREAS[nh.area].name)} · ${L(['hole {0}', 'hål {0}'], nh.n)} · ${L(nh.name)}` : L(['Replay holes for more stars', 'Spela om hål för fler stjärnor']), x + w / 2, y, { align: 'c', color: PAL.cr2 });
   y += 12;
   const done = S.daily[today()];
-  button(c, ix, y, iw, 26, done ? L(['Today\'s hole: {0} strokes ✓', 'Dagens hål: {0} slag ✓'], done.strokes) : L(['Today\'s hole', 'Dagens hål']), () => { if (done) G.show('daily'); else playDaily(); }, { kind: done ? 'green' : 'wood', icon: done ? 'check' : 'sun', dot: !done });
+  button(c, ix, y, iw, 26, done ? L([done.strokes === 1 ? 'Today\'s hole: {0} stroke ✓' : 'Today\'s hole: {0} strokes ✓', 'Dagens hål: {0} slag ✓'], done.strokes) : L(['Today\'s hole', 'Dagens hål']), () => { if (done) G.show('daily'); else playDaily(); }, { kind: done ? 'green' : 'wood', icon: done ? 'check' : 'sun', dot: !done });
   anchor('daily', ix, y, iw, 26);
   y += 28;
   text(c, done ? L(['New hole in {0}', 'Nytt hål om {0}'], countdown()) : L(['No. {0} · same for everyone · race your friends', 'Nr {0} · samma för alla · tävla mot vännerna'], dayNumber(today())), x + w / 2, y, { align: 'c', color: PAL.cr2 });
@@ -285,7 +285,7 @@ M.result = (c, d) => {
   const cx = r.x + r.w / 2, age = G.t - (d.t0 || 0);
   for (let i = 0; i < 12; i++) { const a = G.t * 1.2 + i * 0.52, rr = 40 + Math.sin(G.t * 3 + i) * 4; rect(c, cx + Math.cos(a) * rr, r.y + 18 + Math.sin(a) * rr * 0.4, 2, 2, [PAL.au1, PAL.gr3, PAL.wd0][i % 3]); }
   text(c, L(d.title), cx, r.y + 2, { align: 'c', scale: 2, color: d.strokes <= d.par ? PAL.au2 : PAL.wd2, outline: PAL.cr0 });
-  text(c, L(['{0} strokes · par {1}', '{0} slag · par {1}'], d.strokes, d.par), cx, r.y + 24, { align: 'c', color: PAL.for1 });
+  text(c, L([d.strokes === 1 ? '{0} stroke · par {1}' : '{0} strokes · par {1}', '{0} slag · par {1}'], d.strokes, d.par), cx, r.y + 24, { align: 'c', color: PAL.for1 });
   // stjärnorna tänds en i taget
   for (let i = 0; i < 3; i++) { const on = i < d.stars && age > 0.3 + i * 0.25; text(c, on ? '★' : '☆', cx - 30 + i * 22, r.y + 38, { scale: 2, color: on ? PAL.au1 : PAL.cr3, outline: on ? PAL.wd3 : null }); }
   let y = r.y + 62;
@@ -446,7 +446,7 @@ M.daily = (c) => {
   const rec = S.daily[today()], h = dailyHole(today());
   text(c, L(h.name), r.x + r.w / 2, r.y + 2, { align: 'c', color: PAL.wd3 });
   text(c, L(['No. {0} · par {1}', 'Nr {0} · par {1}'], h.n, h.par), r.x + r.w / 2, r.y + 14, { align: 'c', color: PAL.for1 });
-  if (rec) { stars(c, rec.stars, r.x + r.w / 2 - 13, r.y + 28); text(c, L(['{0} strokes · {1} cup points', '{0} slag · {1} turneringspoäng'], rec.strokes, rec.points), r.x + r.w / 2, r.y + 40, { align: 'c', color: PAL.for1 }); }
+  if (rec) { stars(c, rec.stars, r.x + r.w / 2 - 13, r.y + 28); text(c, L([(rec.strokes === 1 ? '{0} stroke' : '{0} strokes') + (rec.points === 1 ? ' · {1} cup point' : ' · {1} cup points'), '{0} slag · {1} turneringspoäng'], rec.strokes, rec.points), r.x + r.w / 2, r.y + 40, { align: 'c', color: PAL.for1 }); }
   text(c, L(['New hole in {0}', 'Nytt hål om {0}'], countdown()), r.x + r.w / 2, r.y + 54, { align: 'c', color: PAL.wd3 });
   const half = (r.w - 6) >> 1;
   button(c, r.x, r.y + 70, half, 22, L(['Play again', 'Spela igen']), () => { G.close(); playDaily(); }, { kind: 'gold', icon: 'retry' });
@@ -520,7 +520,7 @@ M.friends = (c) => {
     text(c, f.namn || '?', r.x + 16, yy + 5, { color: PAL.for1 });
     text(c, (f.streak ? L(['{0} days in a row', '{0} dagar i rad'], f.streak) : '') + (f.inne ? (f.streak ? ' · ' : '') + L(['playing now', 'spelar nu']) : ''), r.x + 16, yy + 16, { color: PAL.wd3 });
     if (f.idag) {
-      text(c, L(['{0} strokes', '{0} slag'], f.idag.slag ?? '?'), r.x + r.w - 62, yy + 5, { align: 'r', color: PAL.gr0 });
+      text(c, L([f.idag.slag === 1 ? '{0} stroke' : '{0} strokes', '{0} slag'], f.idag.slag ?? '?'), r.x + r.w - 62, yy + 5, { align: 'r', color: PAL.gr0 });
       if (f.idag.spok) button(c, r.x + r.w - 58, yy + 5, 50, 18, L(['Race', 'Tävla']), () => { G.close(); playDaily({ name: f.namn || '?', shots: strToShots(f.idag.spok) }); G.st8('spoklopp'); }, { kind: 'gold', icon: 'ghost' });
     } else text(c, L(['not yet today', 'inte än i dag']), r.x + r.w - 10, yy + 11, { align: 'r', color: PAL.cr4 });
   });

@@ -10,7 +10,7 @@ import { scoreName } from './golf.js';
 const nameOf = (r) => L(scoreName(r.strokes, r.par));
 export function shareText(r) {
   const st = '★'.repeat(r.stars || 0) + '☆'.repeat(3 - (r.stars || 0));
-  return L(['Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} strokes, par {4})\nCan you beat that?', 'Puttering Pines – dagens hål nr {0}\n{1} {2} ({3} slag, par {4})\nKlarar du det?'], r.hole?.n ?? '', st, nameOf(r), r.strokes, r.par) + `\nhttps://apps.apple.com/app/id${APP_STORE_ID}`;
+  return L([r.strokes === 1 ? 'Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} stroke, par {4})\nCan you beat that?' : 'Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} strokes, par {4})\nCan you beat that?', 'Puttering Pines – dagens hål nr {0}\n{1} {2} ({3} slag, par {4})\nKlarar du det?'], r.hole?.n ?? '', st, nameOf(r), r.strokes, r.par) + `\nhttps://apps.apple.com/app/id${APP_STORE_ID}`;
 }
 export function shareCanvas(r) {
   const W = 216, H = 216, k = document.createElement('canvas'); k.width = W; k.height = H;
@@ -26,7 +26,7 @@ export function shareCanvas(r) {
   drawScaled(c, SPR.flagga(), W / 2 - 16, 70, 2);
   text(c, nameOf(r), W / 2, 106, { align: 'c', scale: 2, color: PAL.gr0, outline: PAL.cr0 });
   for (let i = 0; i < 3; i++) text(c, i < r.stars ? '★' : '☆', W / 2 - 30 + i * 22, 124, { color: i < r.stars ? PAL.au1 : PAL.cr3, scale: 2, outline: PAL.wd3 });
-  text(c, L(['{0} strokes · par {1}', '{0} slag · par {1}'], r.strokes, r.par), W / 2, 144, { align: 'c', color: PAL.for1 });
+  text(c, L([r.strokes === 1 ? '{0} stroke · par {1}' : '{0} strokes · par {1}', '{0} slag · par {1}'], r.strokes, r.par), W / 2, 144, { align: 'c', color: PAL.for1 });
   const sn = streakNow();
   if (sn > 1) text(c, L(['{0} days in a row', '{0} dagar i rad'], sn), W / 2, 180, { align: 'c', color: PAL.au0, outline: PAL.for0 });
   draw(c, SPR.mossa(), 12, 192);
