@@ -196,11 +196,12 @@ export function drawMoss(c, x, y, o = {}) {
 // mossgubbe som pratar (guiden): stilla, blinkar och guppar
 export function drawMossGuide(c, x, y, t, scale = 1) { drawMoss(c, x, y, { kind: 'sprout', body: 0, t, seed: 3, scale, shadow: false }); }
 
-// åskådarna vid hålet (play.js). Samma platser som förut: course.js spectators().
-export function drawSpectators(c, list, ox, oy, t, cheer) {
+// åskådarna vid hålet (play.js). Samma platser som förut: course.js spectators(). z = banans zoom: figurerna behåller
+// sin storlek och står mitt på sin ruta med fötterna strax nedanför den.
+export function drawSpectators(c, list, ox, oy, t, cheer, z = 1) {
   for (const [i, s] of list.entries()) {
     const h = hash2(s.tx, s.ty, 5);
-    drawMoss(c, ox + s.x, oy + s.y + 8, { kind: MOSS_KINDS[(h + i * 2) % MOSS_KINDS.length], body: ((h >>> 4) + i) % 3, t, cheer, flip: s.flip, seed: i * 3 + (h % 7) });
+    drawMoss(c, ox + s.x * z, oy + (s.ty + 1) * 8 * z + 2, { kind: MOSS_KINDS[(h + i * 2) % MOSS_KINDS.length], body: ((h >>> 4) + i) % 3, t, cheer, flip: s.flip, seed: i * 3 + (h % 7) });
   }
 }
 
@@ -256,9 +257,10 @@ function line(c, x0, y0, x1, y1, col, col2) {
   }
 }
 // bx, by: bollen på skärmen. aim: { angle, power } eller null. Banvakten står snett bakom bollen och siktar.
-export function drawRanger(c, bx, by, aim, t) {
-  const a = aim ? aim.angle : -Math.PI / 2, pw = aim ? aim.power : 0;
-  const sx = Math.round(bx - Math.cos(a) * 9 - Math.sin(a) * 6), sy = Math.round(by - Math.sin(a) * 9 + Math.cos(a) * 6);
+// z = banans zoom: figuren har samma storlek, men står lite längre från den större bollen.
+export function drawRanger(c, bx, by, aim, t, z = 1) {
+  const a = aim ? aim.angle : -Math.PI / 2, pw = aim ? aim.power : 0, ba = 9 + (z - 1) * 3, bs = 6 + (z - 1) * 2;
+  const sx = Math.round(bx - Math.cos(a) * ba - Math.sin(a) * bs), sy = Math.round(by - Math.sin(a) * ba + Math.cos(a) * bs);
   const flip = bx < sx, fy = sy + 6;
   rect(c, sx - 5, fy - 1, 11, 2, PAL.shadow); rect(c, sx - 4, fy + 1, 9, 1, PAL.shadow);
   const blink = (t % 3.3) < 0.13;
@@ -266,7 +268,7 @@ export function drawRanger(c, bx, by, aim, t) {
   // klubban: från händerna till strax bakom bollen (längre bak ju hårdare slag)
   const hx = sx + (flip ? -5 : 5), hy = fy - 6;
   const sway = aim ? 0 : Math.round(Math.sin(t * 2.2));
-  const back = 3 + pw * 7;
+  const back = 3 + pw * 7 + (z - 1) * 2.5;
   const kx = bx - Math.cos(a) * back + sway, ky = by - Math.sin(a) * back + 1;
   line(c, hx, hy, kx, ky, '#b9b6aa', '#3d1d0e');
   rect(c, kx - 1, ky, 3, 2, '#53524b'); rect(c, kx - 1, ky, 3, 1, '#d6d2c2');

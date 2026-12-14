@@ -122,11 +122,11 @@ const T = {
 export const TONES = T;
 
 // ---------- gran: tre till sex våningar, ljus vänsterkant, skugga under varje våning ----------
-export function pine(H, W, seed, tn = T.pine, ink = INK_G) {
+export function pine(H, W, seed, tn = T.pine, ink = INK_G, tierH = 6.2) {
   const s = mk(W, H), cx = (W - 1) / 2;
   const trunkH = Math.max(2, Math.round(H * 0.14)), Hc = H - trunkH + 1;
   const tier = new Int8Array(W * H).fill(-1);
-  const n = Math.max(2, Math.round(Hc / 6.2));
+  const n = Math.max(2, Math.round(Hc / tierH));
   for (let k = n - 1; k >= 0; k--) {
     const bot = Math.min(Hc - 1, Math.round((Hc * (k + 1)) / n) - 1);
     const top = k === 0 ? 0 : Math.max(0, Math.round(bot - (Hc / n) * 1.9));
@@ -152,12 +152,12 @@ export function pine(H, W, seed, tn = T.pine, ink = INK_G) {
     if (up < 0 && u < 0.15 && rnd(x, y, seed + 3) < 0.55) c = tn[4];
     s.d[i] = c;
   }
-  const tw = W >= 15 ? 3 : 2, tx0 = Math.round(cx - tw / 2 + 0.01);
+  const tw = W >= 28 ? 4 : W >= 15 ? 3 : 2, tx0 = Math.round(cx - tw / 2 + 0.01);
   for (let y = Hc - 2; y < H; y++) for (let j = 0; j < tw; j++) {
     const i = y * W + tx0 + j; if (tier[i] >= 0) continue;
     s.d[i] = T.trunk[j === 0 ? 2 : j === tw - 1 ? 0 : 1];
   }
-  if (tw === 3) { put(s, tx0 - 1, H - 1, T.trunk[1]); put(s, tx0 + tw, H - 1, T.trunk[0]); }
+  if (tw >= 3) { put(s, tx0 - 1, H - 1, T.trunk[1]); put(s, tx0 + tw, H - 1, T.trunk[0]); }
   return selout(s, ink);
 }
 
@@ -411,8 +411,9 @@ export function barrel() {
   ], { t: '#c08048', T: '#8a5226', g: '#5a3018', k: '#53524b', w: '#a86a35', W: '#cf9a5c', d: '#6b3d1c' }), INK_W);
 }
 // spelets egna föremål på banan
-export function boulder(seed, mine) { return rock(12, 9, seed, mine ? T.mrock : T.rock, !mine); }
-export function mushroomBumper(squish) {
+export function boulder(seed, mine, z = 1) { return rock(12 * z, 9 * z, seed, mine ? T.mrock : T.rock, !mine); }
+export function mushroomBumper(squish, z = 1) {
+  if (z > 1) return bigMushroom(squish);
   const rows = squish ? [
     '..kkkkkkkk..',
     '.kRRwRRRRRk.',
@@ -434,5 +435,33 @@ export function mushroomBumper(squish) {
   const s = art(rows, { k: '#6e1f1c', R: '#e0563f', r: '#a8342a', w: '#fbfbf2', u: '#d9c9a0', S: '#f6f8e6', s: '#cfc6a8' });
   // överkanten av hatten får ljus
   for (let x = 0; x < s.w; x++) for (let y = 0; y < s.h; y++) { const i = y * s.w + x; if (s.d[i] === hexc('#e0563f') && (getp(s, x, y - 1) === hexc('#6e1f1c'))) { s.d[i] = hexc('#f49a7a'); break; } }
+  return selout(s, INK_W, 0.5);
+}
+
+// studssvampen vid zoom 2: samma svamp med dubbelt så många pixlar (hatt med prickar, skivor, fot)
+function bigMushroom(squish) {
+  const w = squish ? 25 : 21, capH = squish ? 8 : 10, gillH = 2, stemH = squish ? 3 : 7, h = capH + gillH + stemH;
+  const s = mk(w, h), R = hexc('#e0563f'), Rh = hexc('#f49a7a'), Rl = hexc('#c23a2c'), Rd = hexc('#a8342a'), Wh = hexc('#fbfbf2'), Wd = hexc('#e6dcc0');
+  const cx = w / 2;
+  for (let y = 0; y < capH; y++) for (let x = 0; x < w; x++) {
+    const nx = (x + 0.5 - cx) / (w / 2), ny = (y + 0.5 - capH) / capH;   // ny: -1 överst … 0 vid kanten
+    if (nx * nx + ny * ny > 1) continue;
+    const l = -0.6 * nx - 0.8 * ny;
+    let c = l > 0.95 ? Rh : l > 0.55 ? R : l > 0.15 ? (bay(x, y) < (l - 0.15) / 0.4 ? R : Rl) : l > -0.2 ? Rl : Rd;
+    if (y >= capH - 1) c = nx > 0.3 ? Rd : Rl;
+    s.d[y * w + x] = c;
+  }
+  // vita prickar
+  const spots = squish ? [[6, 3, 1.6], [13, 2, 1.4], [19, 4, 1.3], [10, 5, 0.9]] : [[5, 4, 1.6], [11, 2, 1.5], [16, 5, 1.4], [9, 7, 0.9], [14, 8, 0.8]];
+  for (const [sx, sy, r] of spots) for (let y = Math.floor(sy - r); y <= sy + r; y++) for (let x = Math.floor(sx - r); x <= sx + r; x++) {
+    if (Math.hypot(x + 0.5 - sx, y + 0.5 - sy) > r + 0.1 || !getp(s, x, y)) continue;
+    s.d[y * w + x] = x + 0.5 > sx + r * 0.3 && y + 0.5 > sy ? Wd : Wh;
+  }
+  // skivorna under hatten
+  for (let y = capH; y < capH + gillH; y++) for (let x = 2 + (y - capH); x < w - 2 - (y - capH); x++) s.d[y * w + x] = hexc(y === capH ? ((x & 1) ? '#d9c9a0' : '#b8a57c') : '#9c8a64');
+  // foten
+  const f0 = Math.round(cx - 3.5);
+  for (let y = capH + gillH; y < h; y++) for (let j = 0; j < 7; j++) s.d[y * w + f0 + j] = hexc(j < 2 ? '#f6f8e6' : j < 5 ? '#e6e2cc' : '#cfc6a8');
+  if (stemH > 4) { s.d[(h - 3) * w + f0 + 2] = hexc('#cfc6a8'); s.d[(h - 2) * w + f0 + 4] = hexc('#cfc6a8'); }
   return selout(s, INK_W, 0.5);
 }

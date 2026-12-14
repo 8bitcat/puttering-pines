@@ -74,18 +74,45 @@ const SPRC = new Map();
 const spr = (key, make) => { let s = SPRC.get(key); if (!s) { s = make(); SPRC.set(key, s); } return s; };
 const PINES = [[13, 10], [17, 12], [21, 14], [26, 16], [31, 19], [36, 22]];
 
+// spelytan: rutorna som inte är skog, i banans koordinater (för zoomen i play.js)
+export function playBox(C) {
+  if (C._box) return C._box;
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let y = 0; y < C.rows; y++) for (let x = 0; x < C.cols; x++) if (C.at(x, y) !== '#') { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = C.cols - 1; y1 = C.rows - 1; }
+  return (C._box = { x0: x0 * TILE, y0: y0 * TILE, x1: (x1 + 1) * TILE, y1: (y1 + 1) * TILE });
+}
+// räckets bredd i px vid zoom z
+export const railW = (z) => (z > 1 ? 13 : RW);
+
 // =====================================================================================================
-export function bake(C) {
+// z = zoom (1 eller 2): en banenhet blir z px, och allt på banan ritas med z gånger så många pixlar (inte uppskalat).
+// Sakerna i skogen (träd, skylt, bänk …) har sin vanliga storlek. need = { w, h }: skärmytan som ska täckas (px).
+export function bake(C, z = 1, need = null) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+  z = z > 1 ? 2 : 1;
   const area = areaOf(C), th = TH[area], mine = area === 'mine';
-  const MX = Math.max(40, Math.ceil((470 - C.w) / 2 / TILE) * TILE), MY = Math.max(40, Math.ceil((780 - C.h) / 2 / TILE) * TILE);
-  const W = C.w + MX * 2, H = C.h + MY * 2, NP = W * H;
+  const TP = TILE * z, RWZ = railW(z), bb = playBox(C);
+  const FF = 4 * z;   // murens framsida (px)
+  // stockens ton tvärs över (ljus överkant, mörk underkant)
+  const LOGP = z === 1 ? [0, 5, 4, 3, 3, 2, 1, 0] : [0, 4, 5, 5, 4, 4, 3, 3, 3, 3, 2, 2, 2, 1, 1, 0];
+  let MX, MY, W, H;
+  if (z === 1) {
+    MX = Math.max(40, Math.ceil((470 - C.w) / 2 / TILE) * TILE); MY = Math.max(40, Math.ceil((780 - C.h) / 2 / TILE) * TILE);
+    W = C.w + MX * 2; H = C.h + MY * 2;
+  } else {
+    // bara skärmens bit (lika många pixlar som vid zoom 1), centrerad på spelytan
+    const nTX = Math.ceil(Math.max(480, (need?.w || 0) + 48) / TP), nTY = Math.ceil(Math.max(800, (need?.h || 0) + 48) / TP);
+    MX = -Math.round((bb.x0 + bb.x1) / 2 / TILE - nTX / 2) * TP; MY = -Math.round((bb.y0 + bb.y1) / 2 / TILE - nTY / 2) * TP;
+    W = nTX * TP; H = nTY * TP;
+  }
+  const NP = W * H;
   const at = (tx, ty) => C.at(tx, ty);
-  const tileOf = (X, Y) => [Math.floor((X - MX) / TILE), Math.floor((Y - MY) / TILE)];
-  const chAt = (X, Y) => at(Math.floor((X - MX) / TILE), Math.floor((Y - MY) / TILE));
+  const tileOf = (X, Y) => [Math.floor((X - MX) / TP), Math.floor((Y - MY) / TP)];
+  const chAt = (X, Y) => at(Math.floor((X - MX) / TP), Math.floor((Y - MY) / TP));
   const seed = hash2(C.cols, C.rows, (C.hole?.n || 1) * 7 + C.tee.x) % 997;
   const isMouth = (ch) => ch === '1' || ch === '2' || ch === '3' || ch === '4';
-  const tMinX = -MX / TILE, tMaxX = (C.w + MX) / TILE - 1, tMinY = -MY / TILE, tMaxY = (C.h + MY) / TILE - 1;
+  const tMinX = -MX / TP, tMaxX = tMinX + W / TP - 1, tMinY = -MY / TP, tMaxY = tMinY + H / TP - 1;
 
   // ---- bäcken fortsätter ut i skogen (Bäckbron): vattnet förlängs längs sin egen riktning
   const ext = new Set();
@@ -111,23 +138,23 @@ export function bake(C) {
 
   // ---- vad varje pixel är: 0 skog, 1 gräs, 2 sand, 3 vatten, 4 bro, 5 sten, 6 stock, 7 backe, 9 bäck i skogen
   const K = new Uint8Array(NP);
-  for (let j = 0; j < H / TILE; j++) for (let i = 0; i < W / TILE; i++) {
+  for (let j = 0; j < H / TP; j++) for (let i = 0; i < W / TP; i++) {
     const tx = i + tMinX, ty = j + tMinY, ch = at(tx, ty);
     const k = ch === '#' ? (ext.has(tx + ',' + ty) ? 9 : 0) : ch === 'R' ? 5 : ch === 'L' ? (mine ? 5 : 6) : ch === 'w' ? 3 : ch === '=' ? 4 : ch === 's' ? 2 : SLOPES[ch] ? 7 : 1;
-    const X0 = i * TILE, Y0 = j * TILE;
-    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
-      const solid = (ch === 'A' && x + y < TILE - 1) || (ch === 'B' && x - y > 0) || (ch === 'C' && y - x > 0) || (ch === 'D' && x + y > TILE - 1);
+    const X0 = i * TP, Y0 = j * TP;
+    for (let y = 0; y < TP; y++) for (let x = 0; x < TP; x++) {
+      const solid = (ch === 'A' && x + y < TP - 1) || (ch === 'B' && x - y > 0) || (ch === 'C' && y - x > 0) || (ch === 'D' && x + y > TP - 1);
       K[(Y0 + y) * W + X0 + x] = solid ? 0 : k;
     }
     // runda av sandens och vattnets yttre hörn mot gräset
     if (ch === 's' || ch === 'w') {
-      const r = ch === 's' ? 3 : 2, grassy = (c) => PLAY(c) && c !== 's' && c !== 'w' && c !== '=';
+      const r = (ch === 's' ? 3 : 2) * z, grassy = (c) => PLAY(c) && c !== 's' && c !== 'w' && c !== '=';
       for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
         const sx = cx ? 1 : -1, sy = cy ? 1 : -1;
         if (!grassy(at(tx + sx, ty)) || !grassy(at(tx, ty + sy)) || at(tx + sx, ty + sy) === ch) continue;
         for (let y = 0; y < r; y++) for (let x = 0; x < r; x++) {
           if (Math.hypot(r - x - 0.5, r - y - 0.5) <= r) continue;
-          K[(Y0 + (cy ? TILE - 1 - y : y)) * W + X0 + (cx ? TILE - 1 - x : x)] = 1;
+          K[(Y0 + (cy ? TP - 1 - y : y)) * W + X0 + (cx ? TP - 1 - x : x)] = 1;
         }
       }
     }
@@ -164,7 +191,7 @@ export function bake(C) {
   const B = { w: W, h: H, d };
 
   // ---- 1. skogsbotten: mossa, barr, solfläckar (gruvan: grus och småsten)
-  const F = th.floor, ND = th.needle, nA = N.field(W, H, 17, 11), nB = N.field(W, H, 5, 12), nC = N.field(W, H, 23, 13);
+  const F = th.floor, ND = th.needle, nA = N.field(W, H, 17 * z, 11), nB = N.field(W, H, 5 * z, 12), nC = N.field(W, H, 23 * z, 13);
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
     const i = Y * W + X; if (K[i] !== 0) continue;
     let L = 1.55 + (nA[i] - 0.5) * 2.1 + (nB[i] - 0.5) * 0.9;
@@ -178,10 +205,10 @@ export function bake(C) {
   // ---- 2. ruggen: högt gräs i en remsa utanför räcket
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
     const i = Y * W + X; if (K[i] !== 0) continue;
-    const dd = dDry[i]; if (dd <= RW || dd > RW + 15) continue;
-    const fw = 5 + vnoise(X, Y, 9, 14) * 8, t = 1 - (dd - RW) / fw;
+    const dd = dDry[i]; if (dd <= RWZ || dd > RWZ + 15 * z) continue;
+    const fw = (5 + vnoise(X, Y, 9 * z, 14) * 8) * z, t = 1 - (dd - RWZ) / fw;
     if (t <= 0 || bay(X, Y) * 0.7 + rnd(X, Y, 15) * 0.3 > t + 0.1) continue;
-    const b = hash2(X, Y >> 1, 16) % 6;
+    const b = hash2(X, Y >> z, 16) % 6;
     d[i] = th.rough[b === 0 ? 3 : b === 1 ? 0 : b < 4 ? 2 : 1];
   }
 
@@ -189,12 +216,17 @@ export function bake(C) {
   const G = th.grass, cup = C.cup;
   const grassL = (X, Y) => {
     const cx = X - MX, cy = Y - MY;
-    let L = th.stripe === 'h' ? ((cy >> 4) & 1 ? 2.6 : 3.4) : th.stripe === 'd' ? ((((cx + cy) / 12) | 0) & 1 ? 2.6 : 3.4) : 2.9;
-    L += (vnoise(X, Y, 9, 21) - 0.5) * (th.stripe ? 0.8 : 1.9) + (rnd(X, Y, 22) - 0.5) * 0.5;
-    if (hash2(X, Y, 23) % 13 === 0) L += 1.5; else if (hash2(X, Y - 1, 23) % 13 === 0) L -= 1.1;
+    let L = th.stripe === 'h' ? (Math.floor(cy / (16 * z)) & 1 ? 2.6 : 3.4) : th.stripe === 'd' ? (Math.floor((cx + cy) / (12 * z)) & 1 ? 2.6 : 3.4) : 2.9;
+    L += (vnoise(X, Y, 9 * z, 21) - 0.5) * (th.stripe ? 0.8 : 1.9) + (rnd(X, Y, 22) - 0.5) * 0.5;
+    if (z === 1) { if (hash2(X, Y, 23) % 13 === 0) L += 1.5; else if (hash2(X, Y - 1, 23) % 13 === 0) L -= 1.1; }
+    else if (hash2(X, Y, 23) % 15 === 0) L += 1.5;          // grässtrå: ljus topp, mellanton, skugga under
+    else if (hash2(X, Y - 1, 23) % 15 === 0) L += 0.7;
+    else if (hash2(X, Y - 2, 23) % 15 === 0) L -= 1.1;
     return L;
   };
-  const x0c = MX - 2, x1c = MX + C.w + 2, y0c = MY - 2, y1c = MY + C.h + 2;
+  // banans pixelyta (+ marginal), klämd innanför bilden
+  const PADR = RWZ + 4 * z + 2;
+  const x0c = Math.max(PADR, MX - 2), x1c = Math.min(W - PADR, MX + C.w * z + 2), y0c = Math.max(PADR, MY - 2), y1c = Math.min(H - PADR, MY + C.h * z + 2);
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
     const i = Y * W + X, k = K[i];
     if (k === 0 || k === 5 || k === 6) continue;
@@ -202,80 +234,94 @@ export function bake(C) {
       let L;
       if (k === 7) {
         const [tx, ty] = tileOf(X, Y), me = at(tx, ty), sl = SLOPES[me], rg = slopeReg.get(tx + ',' + ty);
-        const along = sl[0] ? (X - MX) * sl[0] : (Y - MY) * sl[1], across = sl[0] ? Math.abs(Y - MY - rg.my + 0.5) : Math.abs(X - MX - rg.mx + 0.5);
-        L = 2.9 + (sl[0] < 0 || sl[1] < 0 ? 0.45 : -0.45) + (Math.floor((along + across * 0.9) / 4) & 1 ? 0.8 : -0.4);
-        L += (vnoise(X, Y, 9, 21) - 0.5) * 0.6 + (rnd(X, Y, 22) - 0.5) * 0.4;
+        const along = sl[0] ? (X - MX) * sl[0] : (Y - MY) * sl[1], across = sl[0] ? Math.abs(Y - MY - rg.my * z + 0.5) : Math.abs(X - MX - rg.mx * z + 0.5);
+        L = 2.9 + (sl[0] < 0 || sl[1] < 0 ? 0.45 : -0.45) + (Math.floor((along + across * 0.9) / (4 * z)) & 1 ? 0.8 : -0.4);
+        L += (vnoise(X, Y, 9 * z, 21) - 0.5) * 0.6 + (rnd(X, Y, 22) - 0.5) * 0.4;
         if (chAt(X - sl[0], Y - sl[1]) !== me) L += 1.5; else if (chAt(X + sl[0], Y + sl[1]) !== me) L -= 1.5;
+        else if (z > 1 && chAt(X - 2 * sl[0], Y - 2 * sl[1]) !== me) L += 0.7; else if (z > 1 && chAt(X + 2 * sl[0], Y + 2 * sl[1]) !== me) L -= 0.6;
       } else L = grassL(X, Y);
       // hålets green: finklippt rutmönster
-      const dc = Math.hypot(X - MX + 0.5 - cup.x, Y - MY + 0.5 - cup.y);
+      const dc = Math.hypot((X - MX + 0.5) / z - cup.x, (Y - MY + 0.5) / z - cup.y);
       if (dc < 12 && (dc < 9.5 || bay(X, Y) > (dc - 9.5) / 2.5)) L = (((X >> 1) + (Y >> 1)) & 1 ? 4.15 : 3.55) + (rnd(X, Y, 24) - 0.5) * 0.4;
       if (K[i - 1] === 2 || K[i + 1] === 2 || K[i - W] === 2 || K[i + W] === 2) L -= 1.4;
+      else if (z > 1 && (K[i - 2] === 2 || K[i + 2] === 2 || K[i - 2 * W] === 2 || K[i + 2 * W] === 2)) L -= 0.6;
       d[i] = G[q(L, X, Y, 7)];
     } else if (k === 2) {
-      const cx = X - MX, cy = Y - MY, wv = Math.round(Math.sin(cx * 0.33 + (cy >> 2) * 1.9) * 1.1), r = (cy + wv) & 3;
-      let L = 1.5 + (r === 0 ? 1.25 : r === 1 ? -0.75 : 0) + (rnd(X, Y, 31) - 0.5) * 0.8;
-      if (K[i - W] !== 2) L = 3.8; else if (K[i - 2 * W] !== 2) L = 3.0; else if (K[i + W] !== 2) L = 0.1;
-      else { if (K[i - 1] !== 2) L += 0.9; if (K[i + 1] !== 2) L -= 0.7; }
+      const cx = X - MX, cy = Y - MY, per = 4 * z, wv = Math.round(Math.sin((cx * 0.33) / z + Math.floor(cy / per) * 1.9) * 1.1 * z), r = (((cy + wv) % per) + per) % per;
+      let L = 1.5 + (z === 1 ? (r === 0 ? 1.25 : r === 1 ? -0.75 : 0) : [1.25, 0.55, -0.75, -0.3, 0, 0, 0, 0][r]) + (rnd(X, Y, 31) - 0.5) * 0.8;
+      if (z === 1) {
+        if (K[i - W] !== 2) L = 3.8; else if (K[i - 2 * W] !== 2) L = 3.0; else if (K[i + W] !== 2) L = 0.1;
+        else { if (K[i - 1] !== 2) L += 0.9; if (K[i + 1] !== 2) L -= 0.7; }
+      } else {
+        if (K[i - W] !== 2) L = 3.8; else if (K[i - 2 * W] !== 2) L = 3.3; else if (K[i - 3 * W] !== 2) L = 2.7;
+        else if (K[i + W] !== 2) L = 0.1; else if (K[i + 2 * W] !== 2) L = 0.7;
+        else {
+          if (K[i - 1] !== 2) L += 0.9; else if (K[i - 2] !== 2) L += 0.45;
+          if (K[i + 1] !== 2) L -= 0.7; else if (K[i + 2] !== 2) L -= 0.35;
+        }
+      }
       d[i] = SAND[q(L, X, Y, 5)];
     } else if (k === 3 || k === 9) {
       const land = (j) => !wet(K[j]) && K[j] !== 4;
-      if (land(i - W)) { d[i] = BANK[0]; continue; }
-      if (land(i - 2 * W)) { d[i] = BANK[1]; continue; }
+      if (land(i - W) || (z > 1 && land(i - 2 * W))) { d[i] = BANK[0]; continue; }
+      if (land(i - 2 * z * W) || (z > 1 && land(i - 3 * W))) { d[i] = BANK[1]; continue; }
       const dd = dLand[i];
-      let L = 1.2 + Math.min(4.6, (dd - 1) * 0.6);
-      if (land(i - 3 * W)) L = 5.6; else if (land(i + W)) L = 0.2; else if (dd <= 1.01) L = 0.9;
-      if (dd > 2.5 && hash2(X >> 2, Y, 33) % 11 === 0) L -= 1.3;
+      let L = 1.2 + Math.min(4.6, ((dd - z) * 0.6) / z);
+      if (land(i - (2 * z + 1) * W)) L = 5.6; else if (z > 1 && land(i - 6 * W)) L = 4.9; else if (land(i + W)) L = 0.2; else if (z > 1 && land(i + 2 * W)) L = 0.7; else if (dd <= 1.01) L = 0.9;
+      if (dd > 2.5 * z && hash2(X >> (z + 1), Y, 33) % 11 === 0) L -= 1.3;
       d[i] = WAT[q(L, X, Y, 7)];
     } else if (k === 4) {
       const [tx, ty] = tileOf(X, Y), rg = bridgeReg.get(tx + ',' + ty), cx = X - MX, cy = Y - MY;
-      const a = rg.vert ? cy - rg.y0 * TILE : cx - rg.x0 * TILE, b = rg.vert ? cx - rg.x0 * TILE : cy - rg.y0 * TILE;
-      const span = rg.vert ? (rg.x1 - rg.x0 + 1) * TILE : (rg.y1 - rg.y0 + 1) * TILE;
-      const pk = Math.floor(a / 4), r = a & 3;
-      let L = 3.0 + (rnd(pk, 0, 41) - 0.5) * 0.9 + (hash2(pk, b >> 2, 42) % 5 === 0 ? -0.6 : 0) + (rnd(X, Y, 43) - 0.5) * 0.4;
-      if (r === 3) L = 0.7; else if (r === 0) L += 0.9;
+      const a = rg.vert ? cy - rg.y0 * TP : cx - rg.x0 * TP, b = rg.vert ? cx - rg.x0 * TP : cy - rg.y0 * TP;
+      const span = rg.vert ? (rg.x1 - rg.x0 + 1) * TP : (rg.y1 - rg.y0 + 1) * TP;
+      const pw = 4 * z, pk = Math.floor(a / pw), r = a % pw;
+      let L = 3.0 + (rnd(pk, 0, 41) - 0.5) * 0.9 + (hash2(pk, b >> (z + 1), 42) % 5 === 0 ? -0.6 : 0) + (rnd(X, Y, 43) - 0.5) * 0.4;
+      if (r === pw - 1) L = 0.7; else if (r === 0) L += 0.9;
+      else if (z > 1 && r === 4 && hash2(pk, Math.floor(b / 6), 44) % 3 === 0) L -= 0.7;   // ådring i plankan
       if (b === 0 || b === span - 1) L = 0.6; else if (b === 1) L = 4.6; else if (b === span - 2) L = 2.0;
+      else if (z > 1 && b === 2) L = 3.9; else if (z > 1 && b === span - 3) L = 2.3;
       let c = BRIDGE[q(L, X, Y, 6)];
-      if (r === 1 && (b === 3 || b === span - 4)) c = hexc('#3a3530');
+      if (r === 1 && (z === 1 ? b === 3 || b === span - 4 : b === 5 || b === span - 6)) c = hexc('#3a3530');
       d[i] = c;
     }
   }
   // brons framsida, pålar och skugga på vattnet
   for (let Y = y0c; Y < y1c; Y++) for (let X = x0c; X < x1c; X++) {
     const i = Y * W + X; if (!wet(K[i])) continue;
-    if (K[i - W] === 4) d[i] = BRIDGE[2];
-    else if (K[i - 2 * W] === 4) d[i] = BRIDGE[1];
-    else if ((K[i - 3 * W] === 4 || K[i - 4 * W] === 4) && ((X - MX) & 7) < 2) d[i] = (X & 1) ? BRIDGE[1] : BRIDGE[2];
-    else if (K[i - 3 * W] === 4 || K[i - 4 * W] === 4 || K[i - 1] === 4 || K[i - 2] === 4) d[i] = mulc(d[i], 0.72);
+    let kb = 0; for (let j = 1; j <= 4 * z; j++) if (K[i - j * W] === 4) { kb = j; break; }
+    if (kb && kb <= z) d[i] = BRIDGE[2];
+    else if (kb && kb <= 2 * z) d[i] = BRIDGE[1];
+    else if (kb && ((X - MX) % (8 * z)) < 2 * z) d[i] = (X & 1) ? BRIDGE[1] : BRIDGE[2];
+    else if (kb || K[i - 1] === 4 || K[i - 2] === 4 || (z > 1 && (K[i - 3] === 4 || K[i - 4] === 4))) d[i] = mulc(d[i], 0.72);
   }
 
   // ---- 4. grusgången till utslaget
   const blocked = new Uint8Array(NP);
-  for (let i = 0; i < NP; i++) if (K[i] !== 0 || dDry[i] <= RW + 1) blocked[i] = 1;
+  for (let i = 0; i < NP; i++) if (K[i] !== 0 || dDry[i] <= RWZ + 1) blocked[i] = 1;
   const pathStart = gravelPath();
   function gravelPath() {
-    const TX = MX + C.tee.x, TY = MY + C.tee.y;
+    const TX = Math.round(MX + C.tee.x * z), TY = Math.round(MY + C.tee.y * z);
     let best = null;
     for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
       let x = TX, y = TY, n = 0;
-      while (n < 400 && x > 0 && y > 0 && x < W - 1 && y < H - 1 && (K[y * W + x] !== 0 || dDry[y * W + x] <= RW + 1)) { x += dx; y += dy; n++; }
-      let free = 0; for (let m = 0; m < 30; m++) { const xx = x + dx * m, yy = y + dy * m; if (xx > 0 && yy > 0 && xx < W && yy < H && K[yy * W + xx] === 0) free++; }
-      const score = n + (free < 25 ? 500 : 0) + (dy === 1 ? -6 : dy === -1 ? 8 : 0);
+      while (n < 400 * z && x > 0 && y > 0 && x < W - 1 && y < H - 1 && (K[y * W + x] !== 0 || dDry[y * W + x] <= RWZ + 1)) { x += dx; y += dy; n++; }
+      let free = 0; for (let m = 0; m < 30 * z; m++) { const xx = x + dx * m, yy = y + dy * m; if (xx > 0 && yy > 0 && xx < W && yy < H && K[yy * W + xx] === 0) free++; }
+      const score = n / z + (free < 25 * z ? 500 : 0) + (dy === 1 ? -6 : dy === -1 ? 8 : 0);
       if (!best || score < best.score) best = { score, x, y, dx, dy };
     }
     if (!best || best.score > 300) return null;
     const { dx, dy } = best, px = -dy, py = dx;
-    for (let s = 0; s < 400; s++) {
-      const off = Math.sin(s * 0.045 + seed) * 6 + Math.sin(s * 0.13 + seed * 2) * 1.5;
+    for (let s = 0; s < 400 * z; s++) {
+      const off = (Math.sin((s * 0.045) / z + seed) * 6 + Math.sin((s * 0.13) / z + seed * 2) * 1.5) * z;
       const cx = best.x + dx * s + px * off, cy = best.y + dy * s + py * off;
-      if (cx < -6 || cy < -6 || cx > W + 6 || cy > H + 6) break;
+      if (cx < -6 * z || cy < -6 * z || cx > W + 6 * z || cy > H + 6 * z) break;
       const ci = Math.round(cy) * W + Math.round(cx);
-      if (s > 4 && ci >= 0 && ci < NP && K[ci] !== 0) break;
-      const r = 4.6 + Math.sin(s * 0.2) * 0.6;
+      if (s > 4 * z && ci >= 0 && ci < NP && K[ci] !== 0) break;
+      const r = (4.6 + Math.sin((s * 0.2) / z) * 0.6) * z;
       for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
         if (x < 0 || y < 0 || x >= W || y >= H) continue;
         const i = y * W + x, t = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
-        if (t > r || K[i] !== 0 || dDry[i] <= RW || blocked[i] === 2) continue;
+        if (t > r || K[i] !== 0 || dDry[i] <= RWZ || blocked[i] === 2) continue;
         if (t > r - 1.3 && bay(x, y) < 0.4) continue;
         let L = 2.1 + (rnd(x, y, 91) - 0.5) * 1.6 - (t > r - 1.6 ? 1.1 : 0);
         if (hash2(x, y, 92) % 9 === 0) L += 1.4; else if (hash2(x - 1, y - 1, 92) % 9 === 0) L -= 1.2;
@@ -292,28 +338,41 @@ export function bake(C) {
     else if (k === 6) d[i] = logPx(X, Y);
   }
   function stonePx(X, Y, i) {
-    let bd = 0; while (bd < 6 && K[i + (bd + 1) * W] === 5) bd++;
+    let bd = 0; while (bd < FF + 2 && K[i + (bd + 1) * W] === 5) bd++;
     const top = K[i - W] !== 5, lf = K[i - 1] !== 5, rt = K[i + 1] !== 5;
     if (bd === 0) return STONE[0];
-    if (bd <= 4) {
+    if (bd <= FF) {
       if (lf || rt) return STONE[0];
-      if (mine && ((X - MX + 6) % 40) < 2 && bd < 4) return bd === 3 ? RAIL[5] : (X & 1 ? RAIL[2] : RAIL[3]);
-      if (bd === 4) return top ? STONE[0] : STONE[5];
-      const off = ((Y >> 2) & 1) * 4 + (hash2(X >> 4, Y >> 3, 57) % 3);
-      if ((X + off) % 9 === 0) return STONE[1];
-      return STONE[bd === 3 ? 4 : bd === 2 ? 3 : 2];
+      if (mine && bd < FF) {   // gruvans stöttor
+        const bx = (X - MX + 6 * z) % (40 * z);
+        if (bx < 2 * z) return bd === FF - 1 ? RAIL[5] : z === 1 ? (X & 1 ? RAIL[2] : RAIL[3]) : [RAIL[4], RAIL[3], RAIL[2], RAIL[1]][bx];
+      }
+      if (bd === FF) return top ? STONE[0] : STONE[5];
+      if (z === 1) {
+        const off = ((Y >> 2) & 1) * 4 + (hash2(X >> 4, Y >> 3, 57) % 3);
+        if ((X + off) % 9 === 0) return STONE[1];
+        return STONE[bd === 3 ? 4 : bd === 2 ? 3 : 2];
+      }
+      // två skift stenar med fog emellan, översta raden i varje skift ljusast
+      if (bd === 4) return STONE[1];
+      const sk = bd > 4 ? 1 : 0, off = sk * 7 + (hash2(X >> 5, sk + (Y >> 4) * 2, 57) % 4);
+      if ((X + off) % 14 === 0) return STONE[1];
+      let sh = sk ? (bd === 7 ? 4 : 3) : bd === 3 ? 3 : 2;
+      if (hash2(X, Y, 58) % 9 === 0) sh--;
+      return STONE[sh];
     }
     if (top || lf || rt) return STONE[0];
-    const gx = X / 6, gy = Y / 5, ix = Math.floor(gx), iy = Math.floor(gy);
+    const sx = 6 * z, sy = 5 * z, gx = X / sx, gy = Y / sy, ix = Math.floor(gx), iy = Math.floor(gy);
     let f1 = 99, f2 = 99, cid = 0, cpx = 0, cpy = 0;
     for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-      const px = (ix + ox + 0.2 + rnd(ix + ox, iy + oy, 51) * 0.6) * 6, py = (iy + oy + 0.2 + rnd(ix + ox, iy + oy, 52) * 0.6) * 5;
+      const px = (ix + ox + 0.2 + rnd(ix + ox, iy + oy, 51) * 0.6) * sx, py = (iy + oy + 0.2 + rnd(ix + ox, iy + oy, 52) * 0.6) * sy;
       const dd = Math.hypot(X + 0.5 - px, Y + 0.5 - py);
       if (dd < f1) { f2 = f1; f1 = dd; cid = hash2(ix + ox, iy + oy, 53); cpx = px; cpy = py; } else if (dd < f2) f2 = dd;
     }
     if (f2 - f1 < 1.0) return STONE[1];
-    if (vnoise(X, Y, 7, 55) > (mine ? 0.72 : 0.64)) return MOSS[q(1 + (rnd(X, Y, 56) - 0.5), X, Y, 3)];
-    const L = 2.4 + ((cid & 7) / 7 - 0.5) * 1.2 - ((X + 0.5 - cpx) * 0.22 + (Y + 0.5 - cpy) * 0.3) + (rnd(X, Y, 54) - 0.5) * 0.5;
+    if (vnoise(X, Y, 7 * z, 55) > (mine ? 0.72 : 0.64)) return MOSS[q(1 + (rnd(X, Y, 56) - 0.5), X, Y, 3)];
+    let L = 2.4 + ((cid & 7) / 7 - 0.5) * 1.2 - ((X + 0.5 - cpx) * 0.22 + (Y + 0.5 - cpy) * 0.3) / z + (rnd(X, Y, 54) - 0.5) * 0.5;
+    if (z > 1 && f2 - f1 < 2.0) L += (X + 0.5 - cpx) + (Y + 0.5 - cpy) < 0 ? 0.6 : -0.6;   // stenens kant: ljus uppe till vänster
     return STONE[2 + q(L - 1, X, Y, 4)];
   }
   function logVert(tx, ty) {
@@ -321,42 +380,48 @@ export function bake(C) {
     return (L(tx, ty - 1) || L(tx, ty + 1)) && !(L(tx - 1, ty) || L(tx + 1, ty));
   }
   function logPx(X, Y) {
-    const [tx, ty] = tileOf(X, Y), lx = (X - MX) - tx * TILE, ly = (Y - MY) - ty * TILE, vert = logVert(tx, ty);
+    const [tx, ty] = tileOf(X, Y), lx = (X - MX) - tx * TP, ly = (Y - MY) - ty * TP, vert = logVert(tx, ty), E = TP - 1;
     const a = vert ? lx : ly, lb = vert ? ly : lx, b = vert ? Y : X;
     const cont = (x, y) => at(x, y) === 'L' || isMouth(at(x, y));
-    const s0 = !(vert ? cont(tx, ty - 1) : cont(tx - 1, ty)), s1 = !(vert ? cont(tx, ty + 1) : cont(tx + 1, ty));
-    if ((s0 && lb < 3) || (s1 && lb > 4)) {
-      const e = s0 && lb < 3 ? lb : 7 - lb;
-      if (e === 0 || a === 0 || a === 7) return LOG[0];
-      return GRAIN[a === 1 || a === 6 ? 0 : e === 1 ? 2 : (a === 3 || a === 4) ? 1 : 3];
+    const s0 = !(vert ? cont(tx, ty - 1) : cont(tx - 1, ty)), s1 = !(vert ? cont(tx, ty + 1) : cont(tx + 1, ty)), cw = 3 * z;
+    if ((s0 && lb < cw) || (s1 && lb > E - cw)) {
+      const e = s0 && lb < cw ? lb : E - lb;
+      if (e === 0 || a === 0 || a === E) return LOG[0];
+      if (z === 1) return GRAIN[a === 1 || a === 6 ? 0 : e === 1 ? 2 : (a === 3 || a === 4) ? 1 : 3];
+      const rr = Math.abs(a - E / 2);   // årsringar
+      return GRAIN[rr > 6 ? 0 : e === 1 ? 2 : rr < 1.5 ? 1 : Math.round(rr) === 4 ? 2 : 3];
     }
-    let ci = [0, 5, 4, 3, 3, 2, 1, 0][a];
-    if (ci >= 2 && ci <= 4 && hash2(Math.floor(b / 3), a, 81) % 4 === 0) ci--;
-    if (a >= 1 && a <= 2 && vnoise(X, Y, 4, 82) > 0.7) return MOSS[a === 1 ? 2 : 1];
+    let ci = LOGP[a];
+    if (ci >= 2 && ci <= 4 && hash2(Math.floor(b / (3 * z)), a, 81) % 4 === 0) ci--;
+    if (a >= 1 && a <= 2 * z && vnoise(X, Y, 4 * z, 82) > 0.7) return MOSS[a <= z ? 2 : 1];
     return LOG[ci];
   }
 
   // ---- 6. träräcket: ljus ovansida, mörkare framsida, fogar och spikar
   const RB = new Uint8Array(NP);
-  for (let Y = y0c - RW; Y < y1c + RW; Y++) for (let X = x0c - RW; X < x1c + RW; X++) { const i = Y * W + X; if (K[i] === 0 && dDry[i] <= RW) RB[i] = 1; }
-  for (let Y = y0c - RW; Y < y1c + RW; Y++) for (let X = x0c - RW; X < x1c + RW; X++) {
+  for (let Y = y0c - RWZ; Y < y1c + RWZ; Y++) for (let X = x0c - RWZ; X < x1c + RWZ; X++) { const i = Y * W + X; if (K[i] === 0 && dDry[i] <= RWZ) RB[i] = 1; }
+  for (let Y = y0c - RWZ; Y < y1c + RWZ; Y++) for (let X = x0c - RWZ; X < x1c + RWZ; X++) {
     const i = Y * W + X; if (!RB[i]) continue;
     const horiz = Math.abs(dDry[i + W] - dDry[i - W]) >= Math.abs(dDry[i + 1] - dDry[i - 1]), along = horiz ? X : Y;
     let c, topFace = false;
     if (!RB[i + W]) c = RAIL[0];
     else if (!RB[i + 2 * W]) c = RAIL[1];
-    else if (!RB[i + 3 * W]) c = RAIL[2];
+    else if (z > 1 && !RB[i + 3 * W]) c = RAIL[1];
+    else if (!RB[i + (z + 2) * W]) c = RAIL[2];
+    else if (z > 1 && !RB[i + 5 * W]) c = RAIL[2];
     else if (!RB[i - W] || !RB[i - 1] || !RB[i + 1]) c = RAIL[0];
     else if (!RB[i - 2 * W] || (!horiz && !RB[i - 2])) c = RAIL[5];
-    else if (!horiz && !RB[i + 2]) c = RAIL[2];
+    else if (z > 1 && (!RB[i - 3 * W] || (!horiz && !RB[i - 3]))) c = RAIL[4];
+    else if (!horiz && (!RB[i + 2] || (z > 1 && !RB[i + 3]))) c = RAIL[2];
     else {
       topFace = true;
       const st = hash2(Math.floor((along + (horiz ? Y * 3 : X * 3) % 7) / 6), horiz ? Y : X, 61) % 6;
       c = st === 0 ? RAIL[6] : st === 1 ? RAIL[4] : RAIL[3];
     }
-    const m = (along + 3 + seed) % 26;
+    const m = (along + 3 + seed) % (26 * z);
     if (m === 0) c = c === RAIL[1] || c === RAIL[2] ? RAIL[0] : c === RAIL[0] ? c : RAIL[6];
-    else if (topFace && (m === 2 || m === 24) && ((horiz ? Y : X) + seed) % 3 === 0) c = hexc('#3a3530');
+    else if (z > 1 && m === 1 && topFace) c = RAIL[5];
+    else if (topFace && (m === 2 * z || m === 26 * z - 2 * z) && ((horiz ? Y : X) + seed) % 3 === 0) c = hexc('#3a3530');
     d[i] = c;
   }
   // stolpar i hörnen och var 40:e px
@@ -374,109 +439,140 @@ export function bake(C) {
       const p = posts.get(key) || { x: px, y: py, nx: 0, ny: 0 }; p.nx += nx; p.ny += ny; posts.set(key, p);
     }
   }
+  const PO = z === 1 ? { hx: 3, top: -5, bot: 3, off: 3.6, cy: -2.5, r1: 1.2, r2: 2.2 } : { hx: 5, top: -9, bot: 6, off: 6.6, cy: -4.5, r1: 1.3, r2: 2.4 };
   for (const p of posts.values()) {
-    const l = Math.hypot(p.nx, p.ny) || 1, cx = Math.round(MX + p.x + (p.nx / l) * 3.6), cy = Math.round(MY + p.y + (p.ny / l) * 3.6);
-    if (!RB[cy * W + cx]) continue;
-    for (let y = -5; y <= 3; y++) for (let x = -3; x <= 3; x++) {
+    const l = Math.hypot(p.nx, p.ny) || 1, cx = Math.round(MX + p.x * z + (p.nx / l) * PO.off), cy = Math.round(MY + p.y * z + (p.ny / l) * PO.off);
+    if (cx < 0 || cy < 0 || cx >= W || cy >= H || !RB[cy * W + cx]) continue;
+    for (let y = PO.top; y <= PO.bot; y++) for (let x = -PO.hx; x <= PO.hx; x++) {
       const X = cx + x, Y = cy + y, i = Y * W + X; if (K[i] !== 0) continue;
-      const edge = x === -3 || x === 3 || y === -5 || y === 3;
-      if (edge && (x === -3 || x === 3) && (y === -5 || y === 3)) continue;
+      const sideE = x === -PO.hx || x === PO.hx, edge = sideE || y === PO.top || y === PO.bot;
+      if (edge && sideE && (y === PO.top || y === PO.bot)) continue;
       let c;
       if (edge) c = POST[0];
-      else if (y <= -1) { const t = Math.hypot(x, (y + 2.5) * 1.3); c = y === -4 ? POST[4] : t < 1.2 ? POST[5] : t < 2.2 ? POST[3] : POST[4]; }
-      else c = y === 0 ? POST[2] : POST[1];
+      else if (y <= -1) {   // ändträet ovanpå: årsringar
+        const t = Math.hypot(x, (y - PO.cy) * 1.3);
+        c = y === PO.top + 1 ? POST[4] : t < PO.r1 ? POST[5] : t < PO.r2 ? POST[3] : z > 1 && t < 3.4 ? POST[5] : POST[4];
+      } else if (z === 1) c = y === 0 ? POST[2] : POST[1];
+      else c = y === 0 ? POST[3] : x === -PO.hx + 1 ? POST[2] : x === PO.hx - 1 || y === PO.bot - 1 ? POST[0] : y <= 1 ? POST[2] : (x + 7) % 3 === 0 ? POST[0] : POST[1];
       d[i] = c; RB[i] = 1;
     }
   }
 
   // ---- 7. skuggor från räcken, murar och stockar (nere till höger)
   const RZ = (j) => RB[j] || K[j] === 5 || K[j] === 6;
-  for (let Y = y0c - RW; Y < y1c + RW + 3; Y++) for (let X = x0c - RW; X < x1c + RW + 3; X++) {
+  const SH1 = [], SH2 = [];   // skuggans kärna (z px) och mjuka kant (2z px) nere till höger
+  for (let a = 0; a <= 2 * z; a++) for (let b = 0; b <= 2 * z; b++) if (a || b) (a <= z && b <= z ? SH1 : SH2).push(a * W + b);
+  for (let Y = y0c - RWZ; Y < y1c + RWZ + 2 * z + 1; Y++) for (let X = x0c - RWZ; X < x1c + RWZ + 2 * z + 1; X++) {
     const i = Y * W + X; if (RZ(i)) continue;
-    if (RZ(i - W) || RZ(i - W - 1) || RZ(i - 1)) d[i] = mulc(d[i], 0.66);
-    else if (RZ(i - 2 * W) || RZ(i - 2 * W - 1) || RZ(i - 2 * W - 2) || RZ(i - W - 2) || RZ(i - 2)) d[i] = mulc(d[i], bay(X, Y) < 0.5 ? 0.78 : 0.88);
+    if (SH1.some((o) => RZ(i - o))) d[i] = mulc(d[i], 0.66);
+    else if (SH2.some((o) => RZ(i - o))) d[i] = mulc(d[i], bay(X, Y) < 0.5 ? 0.78 : 0.88);
   }
 
   // ---- 8. det som står på banan: hålet, utslaget, stenar, granar, mynningar, svampskuggor, rullstenarnas spår
   for (const s of C.slides) {
-    const n = Math.ceil(Math.hypot(s.dx, s.dy));
+    const n = Math.ceil(Math.hypot(s.dx, s.dy) * z), R4 = 4 * z;
     for (let k = 0; k <= n; k++) {
-      const cx = MX + s.x + (s.dx * k) / Math.max(1, n), cy = MY + s.y + (s.dy * k) / Math.max(1, n);
-      for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+      const cx = MX + (s.x + (s.dx * k) / Math.max(1, n)) * z, cy = MY + (s.y + (s.dy * k) / Math.max(1, n)) * z;
+      for (let y = -R4; y <= R4; y++) for (let x = -R4; x <= R4; x++) {
         const X = Math.round(cx + x), Y = Math.round(cy + y), i = Y * W + X;
-        if (x * x + y * y > 18 || !dry(K[i]) || (hash2(X, Y, 95) & 3) === 0) continue;
+        if (x * x + y * y > 18 * z * z || X < 0 || X >= W || !dry(K[i]) || (hash2(X, Y, 95) & 3) === 0) continue;
         d[i] = mixc(d[i], hexc('#6b5a3a'), 0.18);
       }
     }
   }
+  const putB = (X, Y, c) => { if (X >= 0 && Y >= 0 && X < W && Y < H) d[Y * W + X] = c; };
   cupAndTee();
   function cupAndTee() {
     // utslaget: en upphöjd matta, finklippt, med två röda markörer
-    const tx = MX + C.tee.x, ty = MY + C.tee.y;
-    for (let y = -4; y <= 5; y++) for (let x = -7; x <= 6; x++) {
+    const tx = MX + C.tee.x * z, ty = MY + C.tee.y * z;
+    const T0 = { x0: -7 * z, x1: 7 * z - 1, y0: -4 * z, y1: 5 * z };
+    for (let y = T0.y0; y <= T0.y1; y++) for (let x = T0.x0; x <= T0.x1; x++) {
       const X = tx + x, Y = ty + y, i = Y * W + X;
       if (!dry(K[i])) continue;
       let c;
-      if (y === 5) c = mulc(d[i], 0.7);
-      else if (y === 4) c = G[0];
-      else if (x === -7 || x === 6 || y === -4) c = G[1];
+      if (y > T0.y1 - z) c = mulc(d[i], z > 1 && y === T0.y1 ? 0.82 : 0.7);
+      else if (y > T0.y1 - 2 * z) c = z > 1 && y === T0.y1 - 2 * z + 1 ? mulc(G[0], 1.15) : G[0];
+      else if (x === T0.x0 || x === T0.x1 || y === T0.y0) c = G[1];
+      else if (z > 1 && (y === T0.y0 + 1 || x === T0.x0 + 1)) c = G[5];
       else c = G[((x >> 1) + (y >> 1)) & 1 ? 5 : 4];
-      if (y === -3 && x === -6) c = G[6];
+      if (y === T0.y0 + 1 && x === T0.x0 + 1) c = G[6];
       d[i] = c;
     }
-    for (const mx of [tx - 6, tx + 4]) {
-      const m = [[0, 0, '#6e1f1c'], [1, 0, '#a8342a'], [0, -1, '#f49a7a'], [1, -1, '#e0563f'], [0, -2, '#6e1f1c'], [1, -2, '#6e1f1c'], [-1, -1, '#6e1f1c'], [2, -1, '#6e1f1c'], [2, 0, '#6e1f1c'], [-1, 0, '#6e1f1c']];
-      for (const [x, y, c] of m) N.put(B, mx + x, ty - 2 + y, hexc(c));
-      N.darken(B, mx + 2, ty - 1, 0.7); N.darken(B, mx + 3, ty - 1, 0.8);
+    if (z === 1) {
+      for (const mx of [tx - 6, tx + 4]) {
+        const m = [[0, 0, '#6e1f1c'], [1, 0, '#a8342a'], [0, -1, '#f49a7a'], [1, -1, '#e0563f'], [0, -2, '#6e1f1c'], [1, -2, '#6e1f1c'], [-1, -1, '#6e1f1c'], [2, -1, '#6e1f1c'], [2, 0, '#6e1f1c'], [-1, 0, '#6e1f1c']];
+        for (const [x, y, c] of m) N.put(B, mx + x, ty - 2 + y, hexc(c));
+        N.darken(B, mx + 2, ty - 1, 0.7); N.darken(B, mx + 3, ty - 1, 0.8);
+      }
+    } else {
+      const MK = ['.kkkk.', 'kLlrrk', 'klrrRk', 'krrRRk', '.kkkk.'], MP = { k: '#6e1f1c', L: '#f49a7a', l: '#e0563f', r: '#c23a2c', R: '#a8342a' };
+      for (const mx of [tx - 12, tx + 7]) {
+        MK.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (MP[r[x]]) putB(mx + x - 3, ty - 5 + y, hexc(MP[r[x]])); });
+        for (const [x, y, f] of [[3, -1, 0.7], [3, 0, 0.7], [4, 0, 0.8], [2, 0, 0.8]]) N.darken(B, mx + x, ty + y, f);
+      }
     }
     // hålet: mörkt med en vit kopp i bakkanten och en ljus läpp framtill
-    const rows = ['..kkkkk..', '.kLLLLLk.', 'kLlllllLk', 'kdddddddk', 'kDDDDDDDk', 'kDDDDDDDk', '.kDDDDDk.', '..kkkkk..', '...hhh...'];
     const P = { k: hexc('#24401f'), L: hexc('#e4e1cc'), l: hexc('#a8a48c'), d: hexc('#1a221a'), D: hexc('#0a0f0b') };
-    const cx = MX + cup.x - 4, cy = MY + cup.y - 4;
-    rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const i = (cy + y) * W + cx + x; if (r[x] === 'h') d[i] = G[6]; else if (P[r[x]]) d[i] = P[r[x]]; } });
+    if (z === 1) {
+      const rows = ['..kkkkk..', '.kLLLLLk.', 'kLlllllLk', 'kdddddddk', 'kDDDDDDDk', 'kDDDDDDDk', '.kDDDDDk.', '..kkkkk..', '...hhh...'];
+      const cx = MX + cup.x - 4, cy = MY + cup.y - 4;
+      rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const i = (cy + y) * W + cx + x; if (r[x] === 'h') d[i] = G[6]; else if (P[r[x]]) d[i] = P[r[x]]; } });
+    } else {
+      const cx = MX + cup.x * 2, cy = MY + cup.y * 2;
+      for (let y = -10; y <= 10; y++) for (let x = -10; x <= 10; x++) {
+        const u = x + 0.5, v = y + 0.5, r = Math.hypot(u, v);
+        let c = null;
+        if (r > 8.6) { if (r < 9.8 && v > 5.5 && Math.abs(u) < 4) c = G[6]; else if (r < 9.8 && v > 3) c = G[5]; }
+        else if (r > 7.5) c = P.k;
+        else if (Math.hypot(u, v - 3.4) > 7.4) c = v < -4.6 ? P.L : P.l;   // koppens bakre vägg
+        else c = v < 0.5 ? P.d : P.D;
+        if (c != null) putB(cx + x, cy + y, c);
+      }
+    }
   }
   for (let ty = 0; ty < C.rows; ty++) for (let tx = 0; tx < C.cols; tx++) {
-    const ch = at(tx, ty), X = MX + tx * TILE + 4, Y = MY + ty * TILE + 4;
-    if (ch === 'o') { shadowEll(B, X + 2, Y + 3.5, 5.5, 2.3, 0.62); place(B, spr('boulder' + (mine ? 'm' : '') + (hash2(tx, ty, 1) % 3), () => N.boulder(hash2(tx, ty, 1) % 3, mine)), X, Y + 5); }
-    if (ch === 'm') shadowEll(B, X + 1.5, Y + 3.5, 5.5, 2.2, 0.62);
+    const ch = at(tx, ty), X = MX + tx * TP + 4 * z, Y = MY + ty * TP + 4 * z;
+    if (ch === 'o') { const v = hash2(tx, ty, 1) % 3; shadowEll(B, X + 2 * z, Y + 3.5 * z, 5.5 * z, 2.3 * z, 0.62); place(B, spr('boulder' + (mine ? 'm' : '') + v + 'z' + z, () => N.boulder(v, mine, z)), X, Y + 5 * z); }
+    if (ch === 'm') shadowEll(B, X + 1.5 * z, Y + 3.5 * z, 5.5 * z, 2.2 * z, 0.62);
     if (isMouth(ch) && C.mouths[ch]) mouth(C.mouths[ch]);
   }
   for (let ty = 0; ty < C.rows; ty++) for (let tx = 0; tx < C.cols; tx++) {
     if (at(tx, ty) !== 'T') continue;
-    const X = MX + tx * TILE + 4, Y = MY + ty * TILE + 4, h = hash2(tx, ty, 3);
-    shadowEll(B, X + 5, Y + 3.5, 8, 3, 0.6);
-    place(B, spr('tpine' + (h % 3), () => N.pine(24, 16, h % 3, N.TONES.pine)), X, Y + 5);
+    const X = MX + tx * TP + 4 * z, Y = MY + ty * TP + 4 * z, h = hash2(tx, ty, 3);
+    shadowEll(B, X + 5 * z, Y + 3.5 * z, 8 * z, 3 * z, 0.6);
+    place(B, spr('tpine' + (h % 3) + 'z' + z, () => N.pine(24 * z, 16 * z, h % 3, N.TONES.pine, undefined, 6.2 * (z > 1 ? 1.55 : 1))), X, Y + 5 * z);
   }
   function mouth(m) {
-    const cx = MX + m.x, cy = MY + m.y;
+    const cx = MX + m.x * z, cy = MY + m.y * z, put = (x, y, c) => putB(cx + x, cy + y, c);
     if (mine) {
-      for (let y = -5; y < 5; y++) for (let x = -5; x < 5; x++) {
-        const X = cx + x, Y = cy + y, u = x + 0.5, v = y + 0.5, e = Math.max(Math.abs(u), Math.abs(v));
+      for (let y = -5 * z; y < 5 * z; y++) for (let x = -5 * z; x < 5 * z; x++) {
+        const u = x + 0.5, v = y + 0.5, e = Math.max(Math.abs(u), Math.abs(v)), b = 2.6 * z;
         let c;
-        if (e > 4) c = POST[0];
-        else if (e > 2.6) c = v < -2.6 ? POST[4] : v > 2.6 ? POST[1] : u < 0 ? POST[3] : POST[2];
-        else c = e > 1.6 ? hexc('#17120d') : hexc('#070504');
-        if (e <= 2.6 && (y === -1 || y === 1) && Math.abs(u) < 2.4) c = hexc('#3a2a1a');
-        d[Y * W + X] = c;
+        if (e > 5 * z - 1) c = POST[0];
+        else if (e > b) c = v < -b ? POST[4] : v > b ? POST[1] : u < 0 ? POST[3] : POST[2];
+        else c = e > 1.6 * z ? hexc('#17120d') : hexc('#070504');
+        if (e <= b && (z === 1 ? y === -1 || y === 1 : y === -3 || y === 2) && Math.abs(u) < 2.4 * z) c = hexc('#3a2a1a');
+        put(x, y, c);
       }
       return;
     }
     const bx = -m.out[0], by = -m.out[1];
-    for (let y = -4; y < 4; y++) for (let x = -4; x < 4; x++) {
+    for (let y = -4 * z; y < 4 * z; y++) for (let x = -4 * z; x < 4 * z; x++) {
       if ((x + 0.5) * bx + (y + 0.5) * by < 0) continue;
-      const a = bx ? y + 4 : x + 4;
-      d[(cy + y) * W + cx + x] = LOG[[0, 5, 4, 3, 3, 2, 1, 0][a]];
+      const a = bx ? y + 4 * z : x + 4 * z;
+      put(x, y, LOG[LOGP[a]]);
     }
-    for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) {
-      const t = Math.hypot(x + 0.5, y + 0.5); if (t > 4.7) continue;
-      let c = t > 3.8 ? LOG[0] : t > 2.8 ? GRAIN[(Math.round(t * 2) & 1) ? 2 : 3] : t > 2.1 ? hexc('#1e130a') : hexc('#090604');
-      if (t > 2.8 && t <= 3.8 && x + y < -3) c = GRAIN[3];
-      d[(cy + y) * W + cx + x] = c;
+    const R5 = 5 * z, ro = 4.7 * z, rk = z === 1 ? 3.8 : ro - 1.1;
+    for (let y = -R5; y <= R5; y++) for (let x = -R5; x <= R5; x++) {
+      const t = Math.hypot(x + 0.5, y + 0.5); if (t > ro) continue;
+      let c = t > rk ? LOG[0] : t > 2.8 * z ? GRAIN[(Math.round((t * 2) / z) & 1) ? 2 : 3] : t > 2.1 * z ? hexc('#1e130a') : hexc('#090604');
+      if (t > 2.8 * z && t <= rk && x + y < -3 * z) c = GRAIN[3];
+      put(x, y, c);
     }
   }
 
   // ---- 9. platser runt banan: skylt, bänk, bolltvätt, lyktor, gruvvagn; åskådarnas platser hålls fria
-  for (const s of spectators(C)) reserve(MX + s.x - 8, MY + s.y - 9, 16, 18);
+  for (const s of spectators(C)) reserve(MX + s.x * z - 8, MY + (s.ty + 1) * TP + 2 - 17, 16, 18);
   const objs = [], lanterns = [];
   function reserve(x, y, w, h) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i >= 0 && j >= 0 && i < W && j < H) blocked[j * W + i] = blocked[j * W + i] || 3; }
   function freeAt(s, X, Y) {
@@ -505,28 +601,31 @@ export function bake(C) {
   if (pathStart) {
     const ps = pathStart, sg = spr('sign' + num, () => N.sign(num)), side = [-ps.dy, ps.dx];
     for (const sd of [1, -1]) {
-      const p = findSpot(sg, ps.x + side[0] * 10 * sd + ps.dx * 6, ps.y + side[1] * 10 * sd + ps.dy * 6, RW + 2, 40, 24);
+      const p = findSpot(sg, ps.x + side[0] * 10 * sd + ps.dx * 6, ps.y + side[1] * 10 * sd + ps.dy * 6, RWZ + 2, 40, 24);
       if (p) { addProp(sg, p[0], p[1]); break; }
     }
-    if (area === 'meadow') { const ws = spr('washer', N.washer), p = findSpot(ws, ps.x - side[0] * 11 + ps.dx * 4, ps.y - side[1] * 11 + ps.dy * 4, RW + 2, 40, 30); if (p) addProp(ws, p[0], p[1]); }
+    if (area === 'meadow') { const ws = spr('washer', N.washer), p = findSpot(ws, ps.x - side[0] * 11 + ps.dx * 4, ps.y - side[1] * 11 + ps.dy * 4, RWZ + 2, 40, 30); if (p) addProp(ws, p[0], p[1]); }
   }
   if (area !== 'mine') {
-    const bs = spr('bench', N.bench), p = findSpot(bs, MX + cup.x, MY + cup.y, RW + 3, 30, 90);
+    const bs = spr('bench', N.bench), p = findSpot(bs, MX + cup.x * z, MY + cup.y * z, RWZ + 3, 30, 90 * z);
     if (p) addProp(bs, p[0], p[1]);
   }
+  // banans yttre ram i banenheter: hela rutnätet vid zoom 1, spelytan vid zoom 2
+  const FR = z === 1 ? { x0: 0, y0: 0, x1: C.w, y1: C.h } : bb;
   {
     const ls = spr('lantern', N.lantern), want = mine ? 5 : area === 'brook' ? 2 : 1;
-    const spots = mine ? [[0, 0], [C.w, 0], [0, C.h], [C.w, C.h], [C.w / 2, C.h / 2], [0, C.h / 2], [C.w, C.h / 2]] : [[cup.x, cup.y], [C.tee.x, C.tee.y], [C.w, C.h / 2]];
+    const mx = (FR.x0 + FR.x1) / 2, my = (FR.y0 + FR.y1) / 2;
+    const spots = mine ? [[FR.x0, FR.y0], [FR.x1, FR.y0], [FR.x0, FR.y1], [FR.x1, FR.y1], [mx, my], [FR.x0, my], [FR.x1, my]] : [[cup.x, cup.y], [C.tee.x, C.tee.y], [FR.x1, my]];
     for (const [sx, sy] of spots) {
       if (lanterns.length >= want) break;
-      const p = findSpot(ls, MX + sx, MY + sy, mine ? 4 : RW + 2, mine ? 40 : 26, 60);
-      if (p) { addProp(ls, p[0], p[1]); lanterns.push({ x: p[0] - MX, y: p[1] - MY - 11 }); }
+      const p = findSpot(ls, MX + sx * z, MY + sy * z, mine ? 4 : RWZ + 2, mine ? 40 : 26, 60);
+      if (p) { addProp(ls, p[0], p[1]); lanterns.push({ x: p[0] - MX, y: p[1] - MY - 11 }); }   // px från banans hörn (ingen zoom)
     }
   }
   if (mine) mineTrack();
   function mineTrack() {
     // en gruvräls genom skogen ovanför eller nedanför banan, med en vagn och några lådor
-    for (const ty of [MY - 34, MY + C.h + 30]) {
+    for (const ty of [MY + FR.y0 * z - 34, MY + FR.y1 * z + 30]) {
       if (ty < 10 || ty > H - 12) continue;
       let drawn = 0;
       for (let X = 0; X < W; X++) {
@@ -555,8 +654,8 @@ export function bake(C) {
   const FL = area === 'mine' ? [] : area === 'brook' ? ['#8fb4f0', '#f4f1e0', '#c9a0e8'] : ['#f4f1e0', '#f2d34b', '#e88aa8', '#f4f1e0', '#9fc0f0'];
   for (let Y = 2; Y < H - 2; Y += 4) for (let X = 2; X < W - 2; X += 4) {
     const x = X + (hash2(X, Y, 101) & 3), y = Y + ((hash2(X, Y, 102) >> 3) & 3), i = y * W + x;
-    if (K[i] !== 0 || blocked[i] === 2 || dDry[i] <= RW + 1) continue;
-    const near = dDry[i] < RW + 16, p = rnd(x, y, 103) * (near ? 1 : 3.5);
+    if (K[i] !== 0 || blocked[i] === 2 || dDry[i] <= RWZ + 1) continue;
+    const near = dDry[i] < RWZ + 16 * z, p = rnd(x, y, 103) * (near ? 1 : 3.5);
     if (mine) { if (p < 0.08) { d[i] = hexc('#8a8478'); d[i - W] = hexc('#b4ae9e'); d[i + 1] = hexc('#3a3630'); } continue; }
     if (p < th.flowers * 0.18) {
       const c = hexc(FL[hash2(x, y, 104) % FL.length]);
@@ -570,7 +669,7 @@ export function bake(C) {
     const dWet = distMap((i) => wet(K[i]), W, H);
     for (let Y = 4; Y < H - 4; Y += 5) for (let X = 4; X < W - 4; X += 5) {
       const x = X + (hash2(X, Y, 111) % 5), y = Y + (hash2(X, Y, 112) % 5), i = y * W + x;
-      if (K[i] === 0 && dWet[i] < 2.5 && dDry[i] > RW + 6 && blocked[i] !== 2 && rnd(x, y, 113) < 0.45) objs.push({ s: spr('reeds' + (hash2(x, y, 1) % 3), () => N.reeds(hash2(x, y, 1) % 3)), x, y: y + 1, sh: false, flip: !!(hash2(x, y, 2) & 1) });
+      if (K[i] === 0 && dWet[i] < 2.5 && dDry[i] > RWZ + 6 && blocked[i] !== 2 && rnd(x, y, 113) < 0.45) objs.push({ s: spr('reeds' + (hash2(x, y, 1) % 3), () => N.reeds(hash2(x, y, 1) % 3)), x, y: y + 1, sh: false, flip: !!(hash2(x, y, 2) & 1) });
       if (K[i] === 9 && dLand[i] > 4 && rnd(x, y, 114) < 0.12) lily(x, y);
     }
   }
@@ -623,8 +722,8 @@ export function bake(C) {
     let kind = null; for (const [kk, p] of list) if (r < p) { kind = kk; break; }
     if (!kind) continue;
     // närmast banan en glänta: bara småsaker, så att räcket och ruggen syns
-    if (inside && dDry[i] < RW + 13 && (kind === 'pine' || kind === 'oak' || kind === 'birch' || kind === 'autumn')) { if (rnd(X, Y, 77) < 0.6) continue; kind = 'bush'; }
-    const far = inside ? Math.min(1, (dDry[i] - RW) / 60) : 1;
+    if (inside && dDry[i] < RWZ + 13 && (kind === 'pine' || kind === 'oak' || kind === 'birch' || kind === 'autumn')) { if (rnd(X, Y, 77) < 0.6) continue; kind = 'bush'; }
+    const far = inside ? Math.min(1, (dDry[i] - RWZ) / 60) : 1;
     let sz = Math.max(0, Math.min(5, Math.floor(rnd(X, Y, 76) * 3.2 + dens * 2.4 + far * 1.6 - 0.6)));
     for (let tries = 0; tries < 6 && kind; tries++) {
       const cap = kind === 'pine' ? 5 : kind === 'rock' || kind === 'bush' || kind === 'birch' || kind === 'oak' ? 2 : 0;
@@ -647,7 +746,7 @@ export function bake(C) {
     }
   }
   if (mine) {   // gruvan: mörkare ju längre från banan
-    for (let i = 0; i < NP; i++) { const dd = dDry[i]; if (dd > 30 && K[i] === 0) d[i] = mulc(d[i], Math.max(0.62, 1 - (dd - 30) / 300)); }
+    for (let i = 0; i < NP; i++) { const dd = dDry[i]; if (dd > 30 * z && K[i] === 0) d[i] = mulc(d[i], Math.max(0.62, 1 - (dd - 30 * z) / 300)); }
   }
   g.putImageData(img, 0, 0);
 
@@ -658,7 +757,7 @@ export function bake(C) {
     if (ch === 'w' || ext.has(tx + ',' + ty)) water.push({ x: tx * TILE, y: ty * TILE, h: hash2(tx, ty, 9) });
     if (SLOPES[ch] && ((tx + ty) & 1) === 0) slopes.push({ x: tx * TILE + 4, y: ty * TILE + 4, s: SLOPES[ch], p: (tx * 0.37 + ty * 0.21) % 1 });
   }
-  C._art = { area, water, slopes, lanterns, ms: Math.round((typeof performance !== 'undefined' ? performance.now() : 0) - t0) };
+  C._art = { area, z, box: FR, water, slopes, lanterns, ms: Math.round((typeof performance !== 'undefined' ? performance.now() : 0) - t0) };
   return { canvas: cv, ox: MX, oy: MY };
 }
 
@@ -681,82 +780,98 @@ const can = (key, make) => { let c = CAN.get(key); if (!c && typeof document !==
 const SPIN = tones(['#2e170a', '#5a3219', '#7c4824', '#a8662f', '#c98a4c', '#e8bb80']).map(N.css);
 const DARK = 'rgba(8,16,10,0.32)';
 export function drawLive(c, C, ox, oy, t, simT, st) {
-  const A = C._art || { water: [], slopes: [], lanterns: [] };
+  const A = C._art || { water: [], slopes: [], lanterns: [] }, z = A.z || 1;
   // vattnet glittrar och krusar sig
   for (const w of A.water) {
-    const X = ox + w.x, Y = oy + w.y, h = w.h;
-    if (X < -8 || Y < -8 || X > 600 || Y > 1000) continue;
-    const p = (t * 0.5 + ((h & 1023) / 1023) * 3) % 3;
-    if (p < 0.5) {
-      const gx = X + 1 + ((h >> 10) % 6), gy = Y + 3 + ((h >> 13) % 4);
-      rect(c, gx, gy, 1, 1, PAL.white);
-      if (p > 0.12 && p < 0.38) { rect(c, gx - 1, gy, 1, 1, PAL.wa0); rect(c, gx + 1, gy, 1, 1, PAL.wa0); rect(c, gx, gy - 1, 1, 1, PAL.wa0); rect(c, gx, gy + 1, 1, 1, PAL.wa0); }
+    const X = ox + w.x * z, Y = oy + w.y * z, h = w.h;
+    if (X < -8 * z || Y < -8 * z || X > 600 || Y > 1000) continue;
+    for (let n = 0; n < z; n++) {   // zoom 2: två glimtar per ruta
+      const hh = n ? hash2(h, 7, 5) : h;
+      const p = (t * 0.5 + ((hh & 1023) / 1023) * 3) % 3;
+      if (p < 0.5) {
+        const gx = X + z + ((hh >> 10) % (6 * z)), gy = Y + 3 * z + ((hh >> 13) % (4 * z));
+        rect(c, gx, gy, 1, 1, PAL.white);
+        if (p > 0.12 && p < 0.38) { rect(c, gx - 1, gy, 1, 1, PAL.wa0); rect(c, gx + 1, gy, 1, 1, PAL.wa0); rect(c, gx, gy - 1, 1, 1, PAL.wa0); rect(c, gx, gy + 1, 1, 1, PAL.wa0); }
+      }
     }
-    if ((h >> 16) % 3 === 0) { const k = (t * 0.3 + (h & 255) / 255) % 1; rect(c, X + Math.floor(k * 7), Y + 4 + ((h >> 20) & 2), 2 + ((h >> 22) & 1), 1, 'rgba(214,241,238,0.45)'); }
+    if ((h >> 16) % 3 === 0) { const k = (t * 0.3 + (h & 255) / 255) % 1; rect(c, X + Math.floor(k * 7 * z), Y + 4 * z + ((h >> 20) & 2) * z, (2 + ((h >> 22) & 1)) * z, 1, 'rgba(214,241,238,0.45)'); }
   }
   // backarna: chevroner som glider åt backens håll
   for (const s of A.slopes) {
     const ph = (t * 0.75 + s.p) % 1; if (ph > 0.8) continue;
-    const off = Math.round(ph * 6) - 3, [sx, sy] = s.s, cx = ox + s.x + sx * off, cy = oy + s.y + sy * off, px = -sy, py = sx;
-    const pts = [[sx * 1, sy * 1], [px, py], [-px, -py], [-sx + px * 2, -sy + py * 2], [-sx - px * 2, -sy - py * 2]];
+    const off = Math.round(ph * 6 * z) - 3 * z, [sx, sy] = s.s, cx = ox + s.x * z + sx * off, cy = oy + s.y * z + sy * off, px = -sy, py = sx;
+    const pts = [];
+    for (let k = 0; k <= 2 * z; k++) { pts.push([sx * (z - k) + px * k, sy * (z - k) + py * k]); if (k) pts.push([sx * (z - k) - px * k, sy * (z - k) - py * k]); }
     for (const [x, y] of pts) rect(c, cx + x, cy + y + 1, 1, 1, DARK);
     for (const [x, y] of pts) rect(c, cx + x, cy + y, 1, 1, '#e8f6c0');
   }
   // svampar (trycks ihop när bollen studsar)
-  const m0 = can('mush0', () => N.mushroomBumper(false)), m1 = can('mush1', () => N.mushroomBumper(true));
+  const m0 = can('mush0z' + z, () => N.mushroomBumper(false, z)), m1 = can('mush1z' + z, () => N.mushroomBumper(true, z));
   for (const ci of C.circles) if (ci.mat === 'mush') {
     const sq = st?.squish?.get(ci) || 0, im = sq - t > 0 ? m1 : m0;
-    if (im) c.drawImage(im.k, Math.round(ox + ci.x - im.ax), Math.round(oy + ci.y + 4 - im.ay));
+    if (im) c.drawImage(im.k, Math.round(ox + ci.x * z - im.ax), Math.round(oy + (ci.y + 4) * z - im.ay));
   }
   // snurrstockar: en stock som vrids runt en järnnav, med skugga
   for (const s of C.spins) {
-    const a = spinAngle(s, simT), ca = Math.cos(a), sa = Math.sin(a), hl = s.len / 2, R0 = Math.ceil(hl) + 3;
-    const X0 = Math.round(ox + s.x), Y0 = Math.round(oy + s.y), lit = Math.sign(-sa * -0.6 + ca * -0.8) || 1;
+    const a = spinAngle(s, simT), ca = Math.cos(a), sa = Math.sin(a), hl = (s.len / 2) * z, R0 = Math.ceil(hl) + 3 * z, vw = 2.3 * z;
+    const X0 = Math.round(ox + s.x * z), Y0 = Math.round(oy + s.y * z), lit = Math.sign(-sa * -0.6 + ca * -0.8) || 1;
     c.fillStyle = DARK;
-    for (let y = -R0; y <= R0 + 3; y++) for (let x = -R0; x <= R0 + 3; x++) {
-      const u = (x - 2) * ca + (y - 3) * sa, v = -(x - 2) * sa + (y - 3) * ca;
-      if (Math.abs(u) <= hl && Math.abs(v) <= 2) c.fillRect(X0 + x, Y0 + y, 1, 1);
+    for (let y = -R0; y <= R0 + 3 * z; y++) for (let x = -R0; x <= R0 + 3 * z; x++) {
+      const u = (x - 2 * z) * ca + (y - 3 * z) * sa, v = -(x - 2 * z) * sa + (y - 3 * z) * ca;
+      if (Math.abs(u) <= hl && Math.abs(v) <= 2 * z) c.fillRect(X0 + x, Y0 + y, 1, 1);
     }
     for (let y = -R0; y <= R0; y++) for (let x = -R0; x <= R0; x++) {
       const u = (x + 0.5) * ca + (y + 0.5) * sa, v = -(x + 0.5) * sa + (y + 0.5) * ca;
-      if (Math.abs(u) > hl || Math.abs(v) > 2.3) continue;
+      if (Math.abs(u) > hl || Math.abs(v) > vw) continue;
       let k;
-      if (Math.abs(v) > 1.6 || Math.abs(u) > hl - 0.8) k = 0;
-      else if (Math.abs(u) > hl - 2.6) k = 5;
-      else { k = 3 + Math.round((v / 2) * lit * 1.4); if (hash2(Math.floor((u + 40) / 3), 0, 7) % 3 === 0) k = Math.max(1, k - 1); }
+      if (z === 1 ? Math.abs(v) > 1.6 || Math.abs(u) > hl - 0.8 : Math.abs(v) > vw - 1 || Math.abs(u) > hl - 1) k = 0;
+      else if (Math.abs(u) > hl - 2.6 * z) k = z > 1 && Math.abs(u) > hl - 2.6 * z + 1.2 && Math.abs(v) < 1.2 ? 4 : 5;
+      else { k = 3 + Math.round((v / (2 * z)) * lit * 1.4); if (hash2(Math.floor((u + 40 * z) / (3 * z)), z > 1 ? Math.round(v) : 0, 7) % 3 === 0) k = Math.max(1, k - 1); }
       c.fillStyle = SPIN[Math.max(0, Math.min(5, k))]; c.fillRect(X0 + x, Y0 + y, 1, 1);
     }
-    rect(c, X0 - 2, Y0 - 2, 4, 4, PAL.st4); rect(c, X0 - 1, Y0 - 1, 2, 2, PAL.st2); rect(c, X0 - 1, Y0 - 1, 1, 1, PAL.st0);
+    if (z === 1) { rect(c, X0 - 2, Y0 - 2, 4, 4, PAL.st4); rect(c, X0 - 1, Y0 - 1, 2, 2, PAL.st2); rect(c, X0 - 1, Y0 - 1, 1, 1, PAL.st0); }
+    else { rect(c, X0 - 3, Y0 - 4, 6, 8, PAL.st4); rect(c, X0 - 4, Y0 - 3, 8, 6, PAL.st4); rect(c, X0 - 3, Y0 - 3, 6, 6, PAL.st2); rect(c, X0 - 2, Y0 - 2, 2, 2, PAL.st0); rect(c, X0 + 1, Y0 + 1, 2, 2, PAL.st4); }
   }
   // rullstenar
-  const bs = can('slide' + (A.area === 'mine' ? 'm' : ''), () => N.rock(14, 11, 5, A.area === 'mine' ? N.TONES.mrock : N.TONES.rock, A.area !== 'mine'));
+  const bs = can('slide' + (A.area === 'mine' ? 'm' : '') + 'z' + z, () => N.rock(14 * z, 11 * z, 5, A.area === 'mine' ? N.TONES.mrock : N.TONES.rock, A.area !== 'mine'));
   for (const s of C.slides) {
-    const p = slidePos(s, simT), X = Math.round(ox + p.x), Y = Math.round(oy + p.y);
-    rect(c, X - 5, Y + 3, 13, 3, DARK); rect(c, X - 3, Y + 6, 9, 1, DARK);
-    if (bs) c.drawImage(bs.k, X - bs.ax, Y + 5 - bs.ay);
+    const p = slidePos(s, simT), X = Math.round(ox + p.x * z), Y = Math.round(oy + p.y * z);
+    rect(c, X - 5 * z, Y + 3 * z, 13 * z, 3 * z, DARK); rect(c, X - 3 * z, Y + 6 * z, 9 * z, z, DARK);
+    if (bs) c.drawImage(bs.k, X - bs.ax, Y + 5 * z - bs.ay);
   }
-  // lyktorna flämtar
+  // lyktorna flämtar (lyktorna står i px från banans hörn)
   A.lanterns.forEach((l, i) => glow(c, ox + l.x, oy + l.y, 10 + Math.round(Math.sin(t * 3 + i) * 1.5), '#ffd27a', 0.9 + Math.sin(t * 7.3 + i * 2) * 0.25));
   // fjärilar på ängen, trollsländor vid bäcken
+  const FR = A.box && z > 1 ? A.box : { x0: 0, y0: 0, x1: C.w, y1: C.h };
+  const fx0 = ox + FR.x0 * z - 18, fy0 = oy + FR.y0 * z - 10, fw = (FR.x1 - FR.x0) * z + 36, fh = (FR.y1 - FR.y0) * z + 20;
   if (A.area !== 'mine') for (let i = 0; i < 3; i++) {
-    const x = ox - 18 + ((Math.sin(t * 0.17 + i * 2.1) + Math.sin(t * 0.41 + i)) / 4 + 0.5) * (C.w + 36);
-    const y = oy - 10 + ((Math.sin(t * 0.13 + i * 1.3) + Math.sin(t * 0.37 + i * 3)) / 4 + 0.5) * (C.h + 20) + Math.sin(t * 6 + i) * 1.5;
+    const x = fx0 + ((Math.sin(t * 0.17 + i * 2.1) + Math.sin(t * 0.41 + i)) / 4 + 0.5) * fw;
+    const y = fy0 + ((Math.sin(t * 0.13 + i * 1.3) + Math.sin(t * 0.37 + i * 3)) / 4 + 0.5) * fh + Math.sin(t * 6 + i) * 1.5;
     if (A.area === 'brook') { rect(c, x, y, 4, 1, i % 2 ? '#4fb8d8' : '#7fd0a0'); rect(c, x + 1, y - 1, 1, 1, '#d6f1ee'); rect(c, x + 2, y - 1, 1, 1, '#d6f1ee'); }
     else { const up = Math.sin(t * 14 + i * 2) > 0, col = ['#f4f1e0', '#f2d34b', '#e88aa8'][i]; rect(c, x, y + 1, 1, 1, DARK); rect(c, x - 1, y - (up ? 1 : 0), 1, 1, col); rect(c, x + 1, y - (up ? 1 : 0), 1, 1, col); rect(c, x, y, 1, 1, '#3a2a1a'); }
   }
   // flaggan: skuggad stång, duken vajar (dras upp när bollen sänks)
-  const X = Math.round(ox + C.cup.x), Y = Math.round(oy + C.cup.y);
-  const lift = st?.flagUp ? Math.round(Math.min(1, (t - st.flagUp) * 2) * 10) : 0, top = Y - 19 - lift;
-  if (!lift) { for (let i = 1; i <= 9; i++) rect(c, X + i, Y - 1 + Math.ceil(i * 0.45), 1, 1, DARK); rect(c, X + 8, Y + 3, 5, 2, DARK); }
-  rect(c, X, top, 1, Y - top - 1, PAL.cr0); rect(c, X + 1, top, 1, Y - top - 1, PAL.cr4);
-  rect(c, X, top - 1, 2, 1, PAL.au2); rect(c, X, top - 2, 2, 1, PAL.au1);
-  for (let i = 0; i < 10; i++) {
-    const ph = t * 4.2 - i * 0.65, yo = Math.round(Math.sin(ph) * (i / 9) * 1.2), sl = Math.cos(ph), hgt = 6;
+  const X = Math.round(ox + C.cup.x * z), Y = Math.round(oy + C.cup.y * z);
+  const F = z === 1 ? { ph: 19, n: 10, hgt: 6, amp: 1.2, lift: 10 } : { ph: 34, n: 17, hgt: 10, amp: 2, lift: 16 };
+  const lift = st?.flagUp ? Math.round(Math.min(1, (t - st.flagUp) * 2) * F.lift) : 0, top = Y - F.ph - lift, bot = Y - 1;
+  if (!lift) {
+    if (z === 1) { for (let i = 1; i <= 9; i++) rect(c, X + i, Y - 1 + Math.ceil(i * 0.45), 1, 1, DARK); rect(c, X + 8, Y + 3, 5, 2, DARK); }
+    else { for (let i = 1; i <= 16; i++) rect(c, X + i, bot + Math.ceil(i * 0.45), 1, 1, DARK); rect(c, X + 14, bot + 6, 9, 3, DARK); }
+  }
+  rect(c, X, top, 1, bot - top, PAL.cr0); rect(c, X + 1, top, 1, bot - top, PAL.cr4);
+  if (z === 1) { rect(c, X, top - 1, 2, 1, PAL.au2); rect(c, X, top - 2, 2, 1, PAL.au1); }
+  else { rect(c, X - 1, top - 3, 4, 3, PAL.au2); rect(c, X, top - 4, 2, 1, PAL.au1); rect(c, X - 1, top - 3, 2, 2, PAL.au1); rect(c, X - 1, top - 3, 1, 1, PAL.au0); }
+  for (let i = 0; i < F.n; i++) {
+    const ph = t * 4.2 - i * (z === 1 ? 0.65 : 0.38), yo = Math.round(Math.sin(ph) * (i / (F.n - 1)) * F.amp), sl = Math.cos(ph), hgt = F.hgt;
     const col = sl > 0.4 ? '#fff0a0' : sl < -0.4 ? '#d9a32a' : '#f2d34b';
     rect(c, X + 2 + i, top + 1 + yo, 1, hgt, col);
     rect(c, X + 2 + i, top + yo, 1, 1, PAL.au3); rect(c, X + 2 + i, top + 1 + yo + hgt, 1, 1, PAL.au3);
-    if (i === 9) rect(c, X + 3 + i, top + 1 + yo, 1, hgt, PAL.au3);
-    if (i === 4 || i === 5) rect(c, X + 2 + i, top + 3 + yo, 1, 2, i === 4 ? PAL.wd1 : PAL.wd2);
+    if (i === F.n - 1) rect(c, X + 3 + i, top + 1 + yo, 1, hgt, PAL.au3);
+    if (z === 1) { if (i === 4 || i === 5) rect(c, X + 2 + i, top + 3 + yo, 1, 2, i === 4 ? PAL.wd1 : PAL.wd2); }
+    else {   // en liten gran på duken
+      const e = [[5, 7, 1], [6, 5, 3], [7, 3, 5], [8, 1, 7], [9, 3, 5], [10, 5, 3], [11, 7, 1]].find((r) => r[0] === i);
+      if (e) { rect(c, X + 2 + i, top + yo + e[1], 1, e[2], i < 8 ? '#4f8a3c' : '#2f5a2a'); if (i === 8) rect(c, X + 2 + i, top + yo + 8, 1, 2, PAL.wd2); }
+    }
   }
 }
 export function drawSpectators(c, list, ox, oy, t, cheer) {
