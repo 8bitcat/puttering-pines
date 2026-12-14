@@ -29,7 +29,7 @@ await pg.route('**/putteringpines.8bitcat.io/**', (r) => {
 await pg.goto(`http://127.0.0.1:${PORT}/?lang=${lang}&notch=1&testnotis=1&dag=${DAG}`);
 await pg.waitForFunction(() => window.__pp?.ready, null, { timeout: 20000 });
 const n = { i: 0 };
-const shot = async (name, wait = 350) => { await pg.waitForTimeout(wait); await pg.screenshot({ path: `shots/${lang}-${String(++n.i).padStart(2, '0')}-${name}.png` }); };
+const shot = async (name, wait = 350) => { await pg.waitForTimeout(wait); await pg.screenshot({ path: `${process.env.SHOTS_DIR || "shots"}/${lang}-${String(++n.i).padStart(2, '0')}-${name}.png` }); };
 const ev = (f, a) => pg.evaluate(f, a);
 const toPx = (lx, ly) => ev(([x, y]) => { const v = window.__pp.V, r = document.getElementById('game').getBoundingClientRect(); return [x * r.width / v.W, y * r.height / v.H]; }, [lx, ly]);
 const tap = async (lx, ly) => { const p = await toPx(lx, ly); await pg.mouse.click(p[0], p[1]); await pg.waitForTimeout(150); };
@@ -81,5 +81,5 @@ await playSolved(dh);
 await pg.waitForFunction(() => window.__pp.G.modal === 'result', null, { timeout: 8000 });
 await shot('dagens-resultat', 1200);
 console.log(`hål 1: ${s1.strokes} slag · dagens hål ${dh.n} par ${dh.par}, boten ${dsol.strokes}`);
-console.log(errs.length ? 'FEL I KONSOLEN:\n' + [...new Set(errs)].join('\n') : 'inga konsolfel', `· ${n.i} bilder i shots/`);
+console.log(errs.length ? 'FEL I KONSOLEN:\n' + [...new Set(errs)].join('\n') : 'inga konsolfel', `· ${n.i} bilder i ${process.env.SHOTS_DIR || "shots"}/`);
 await br.close(); srv.close();
