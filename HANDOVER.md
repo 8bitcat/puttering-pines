@@ -1,67 +1,69 @@
-# Puttering Pines: överlämning (2026-12-15 natt)
+# Puttering Pines: överlämning (2026-12-15 kl. 03.30)
 
 ## Läget nu
-Sparad 2026-12-15 03:26 inför stängning (Kontrolltornet).
-1.1 (bygge 2) väntar på App Review. OTA 1.0.2 är ute. Inget arbete pågår.
+- 1.1 (bygge 2) väntar på App Review.
+- 1.0 finns i App Store, och självuppdateringen (OTA) 1.0.2 är ute.
+- Inget arbete pågår.
 
-## Senast (15 dec, Kontrolltornet «Dela + Fler spel»)
-- 1.0 godkänd och i App Store sedan 14 dec.
-- OTA 1.0.2 ute: grafiklyftet, AI-ljudet, delning med App Store-länken och Fler spel från appar.8bitcat.io (commits f8cb015, a378fce, tagg v1.0.2).
-- 1.1 bygge 2 har @capacitor/share (iOS delningsruta i appen). Inskick fe70ef2d-51b6-41c9-8801-ea3edbde00e8, AFTER_APPROVAL. Nya butiksbilder och What's New finns på 1.1.
-- Prov: `node tools/prov-dela.mjs [sv|en]`.
-- Vid avslag: rad i `D:\GamesProjects\APPLE-FEL.md`, rätta och skicka in igen.
-
-## Tidigare (14 dec)
 ## Klart
-- **App Store:** 1.0 bygge 1 inskickad 14 dec.
-  - Inskick `bb5f11f2-4ac5-4757-8458-0b4e62f6b14a`, status WAITING_FOR_REVIEW vid senaste läsningen.
-  - Versionen släpps när Apple godkänt den (AFTER_APPROVAL).
-  - Köpen sasong ($6.99), vaska ($4.99) och kottpase ($1.99) ligger i samma inskick.
-  - Kina är avstängt.
-- **TestFlight:** bygge 1 står som IN_BETA_TESTING. Carl stod som INVITED, så inbjudan skickades igen.
-- **OTA 1.0.1:** engelsk texträttelse («1 stroke»), ute sedan 14 dec kl. 13. Taggen är v1.0.1.
-- **I master men ännu inte släppt som OTA** (syns på https://8bitcat.github.io/puttering-pines/):
-  - Grafiklyft i Cafe Tycoons stil (062b9cc): banor, skog, ram och knappar, mossgubbar och banvakt, startskärm, logga, parkkarta.
-  - Små hål ritas i 2× med dubbel detalj (14dcb95).
-  - AI-ljud: 2 låtar (ACE-Step) och 30 ljud (Stable Audio), från job-000028 (e583ee2).
-- **Kompisservern** putteringpines.8bitcat.io är ute. Testerna gav 74/74 mot produktion.
+- **App Store 1.0** (bygge 1): godkänd 14 dec och READY_FOR_SALE.
+  - Köpen sasong ($6.99), vaska ($4.99) och kottpase ($1.99) är godkända.
+  - Kina är avstängt (174 länder).
+- **OTA 1.0.1** (14 dec): engelsk texträttelse.
+- **OTA 1.0.2** (15 dec, tagg v1.0.2):
+  - grafiklyftet i Cafe Tycoons stil och små hål i 2×;
+  - AI-ljudet: 2 låtar och 30 ljud;
+  - delning och Fler spel enligt Kontrolltornet «Dela + Fler spel».
+  - Pages visar 1.0.2, och paketets sha256 (a6be57a5…) stämmer.
+- **Delning:** resultat och «Bjud in en vän» delar https://apps.apple.com/app/id6846880556. Inbjudan har koden i texten.
+  - Allt delas med `flerspel8.dela`.
+  - Utan delningsruta kopieras text och länk, och spelet visar «Länken är kopierad».
+  - Webbsidan putteringpines.8bitcat.io/v/ delas inte längre.
+- **Fler spel:** listan läses från appar.8bitcat.io/flerspel med `flerspel8.hamta`, utan Puttering Pines själv.
+  - Utan nät visas en reservlista med bara spel (`MORE` i js/data.js).
+  - `js/flerspel8.js` är kopierad oförändrad från appar-8bitcat/klient.
+  - CSP: appar.8bitcat.io i connect-src och *.mzstatic.com i img-src.
+- **1.1 bygge 2:** har @capacitor/share (SharePlugin).
+  - Bygget är VALID, och inskickskollen gav 0 fel.
+  - TestFlight: IN_BETA_TESTING, Carl INSTALLED.
+  - Inskick fe70ef2d-51b6-41c9-8801-ea3edbde00e8, WAITING_FOR_REVIEW, AFTER_APPROVAL.
+  - Versionen har What's New på en och sv och 36 nya butiksbilder med den nya grafiken.
+- **Kompisservern** putteringpines.8bitcat.io är ute (74/74 i provet mot produktion).
 
 ## Väntar
 | Vad | På vad |
 |---|---|
-| Godkännande av 1.0 | Apple (App Review) |
-| OTA 1.0.2 med grafik och ljud | att Apple godkänt 1.0. Rekommenderat val: appen ska inte byta utseende mitt i granskningen. |
-| Nya butiksbilder med den nya grafiken | nästa version. Bilderna kan inte bytas medan granskningen pågår. |
+| Godkännande av 1.1 | Apple (App Review). Svaret kommer till hello@8bitcat.io. |
 
 Inget väntar på byggkön eller grafikkortet.
 
 ## Nästa steg
-**När 1.0 är godkänd:**
-1. Testa med `node tools/shot.mjs en` (bara skärmbilder) och `node tools/offline.mjs hang`.
-2. Släpp med `node tools/slapp.mjs 1.0.2 "Ny grafik och musik"`.
-   - Skriptet har ingen torrkörning, så varje körning är ett riktigt släpp.
-   - Dess egen push misslyckas här. Pusha därför efteråt med `bash tools/push.sh origin master v1.0.2`.
-3. Kontrollera att `https://8bitcat.github.io/puttering-pines/version.json` visar 1.0.2 och att paketets sha256 stämmer.
-4. Rapportera till sessionen appstore-oversikt-4e.
-
-**Vid avslag:** lägg till en rad i `D:\GamesProjects\APPLE-FEL.md` och en kontroll i inskickskoll, rätta felet och skicka in igen.
-
-**Till 1.1:**
-- Gör nya butiksbilder med `node tools/storebilder.mjs`. Det skriver över `app/store`.
-- Ladda upp dem med `node app/tools/asc-app.mjs bilder --om`.
+- **När 1.1 är godkänd:** versionen går ut av sig själv. Kontrollera med `node app/tools/asc-app.mjs koll` och rapportera till appstore-oversikt-4e.
+- **Vid avslag:**
+  1. Lägg till en rad i `D:\GamesProjects\APPLE-FEL.md`.
+  2. Rätta felet: JS-ändringar går ut som OTA, ändringar i app/ kräver ett nytt bygge.
+  3. Skicka in igen med `asc-app.mjs bygge` och `asc-app.mjs skicka`.
+- **Nästa OTA:**
+  1. Kör `node tools/slapp.mjs X.Y.Z "…"`. Skriptet har ingen torrkörning, så varje körning är ett riktigt släpp.
+  2. Skriptets egen push misslyckas här. Pusha därför med `bash tools/push.sh origin master vX.Y.Z`.
 
 ## Öppna frågor (små)
-- På en telefon hamnar räckena på de zoomade hålen m2 och b1 cirka 9 px från skärmkanten. En större marginal i `zoomFor` (play.js) skulle göra att bara m1 och g5 zoomas.
-- Bakningen av en bana tar 50–90 ms på en dator. Den är inte mätt på en iPhone, så det kan bli ett kort hack när ett hål startar.
-- `ai-ljud/pines_kedja.sh` är ändrad så att den hoppar över sin egen KO.md-kontroll under `jobb.mjs kor`. Mappen ai-ljud är inget git-repo, så ändringen finns bara i filen.
+- Resultatet delas utan bild i appen. Bilden kräver @capacitor/filesystem, som behöver ett externt SwiftPM-paket i xtool-bygget. Bilden kan läggas till i ett senare bygge om det behövs.
+- 1.0-binären saknar Share-tillägget. Där fungerar delningen via webbvyns navigator.share, eller så kopieras länken. Det rättar sig när 1.1 är ute.
+- Telefon: räckena på de zoomade hålen m2 och b1 hamnar cirka 9 px från skärmkanten (`zoomFor` i play.js).
+- Bakningen av en bana är inte mätt på en iPhone. Den tar 50–90 ms på en dator.
 
 ## Bevis
-- **Beslut och val:** `BESLUT.md`.
-- **Före/efter-skärmbilder** i `shots/` (gitignorerat):
-  - `shots/fore/`: före.
-  - `shots/ny/`: efter.
-  - `shots/z/`: zoom.
-  - `shots/ljud/`: genomgång med ljud, utan konsolfel.
-- **Ljudloggar:** `D:\GamesProjects\ai-ljud\ut-pines-kedja.log`.
-- **Prov:** `tools/bot.mjs` (alla 27 hål går att klara, par oförändrat), `tools/offline.mjs` (start utan nät), `tools/shot.mjs`.
+- **Beslut:** `BESLUT.md`.
+- **Commits:**
+  - f8cb015: delning och Fler spel.
+  - a378fce: v1.0.2.
+  - 097439e: What's New och butiksbilder för 1.1.
+  - 0322304 och b0a0d24: överlämningen.
+- **Prov:**
+  - `node tools/prov-dela.mjs [sv|en]`: 0 fel. Bilder i `shots/dela/`.
+  - `tools/shot.mjs en`: inga konsolfel.
+  - `tools/offline.mjs hang|avbryt`: start utan nät på under 1 s.
+  - `tools/bot.mjs`: alla 27 hål går att klara.
+- **Byggloggar:** `bygg-2.log` (gitignorerad) och `storebilder.log`.
 - **Minne:** `C:\Users\palss\.claude\projects\d--GamesProjects-puttering-pines\memory\project_release_1.0-inskickad.md`.
