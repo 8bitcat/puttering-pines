@@ -1,6 +1,7 @@
 # Puttering Pines: överlämning (2026-12-15 natt)
 
 ## Läget nu
+Sparad 2026-12-15 03:26 inför stängning (Kontrolltornet).
 1.1 (bygge 2) väntar på App Review. OTA 1.0.2 är ute. Inget arbete pågår.
 
 ## Senast (15 dec, Kontrolltornet «Dela + Fler spel»)
