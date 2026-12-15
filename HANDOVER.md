@@ -1,7 +1,7 @@
 # Puttering Pines: överlämning (2026-12-15 kl. 03.30)
 
 ## Läget nu
-- 1.1 (bygge 2) väntar på App Review.
+- 1.1 (bygge 2) är godkänd och ute i App Store (READY_FOR_SALE, koll 15 dec 17:10).
 - 1.0 finns i App Store, och självuppdateringen (OTA) 1.0.2 är ute.
 - Inget arbete pågår.
 
