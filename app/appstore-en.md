@@ -44,6 +44,16 @@ Free to play: Moss Meadow, today's hole and the weekly cup, forever. Optional on
 Made by 8bitcat.
 ```
 
+**What's New**
+```
+The forest got a fresh coat of moss!
+• New graphics: courses, pine forest, moss folk and menus are redrawn with more depth and detail.
+• Small holes are shown larger, so aiming is easier.
+• New music and new forest sounds.
+• Invite a friend: invites and your results now share the game's App Store link.
+• "More games" always shows our latest games.
+```
+
 **Keywords**
 ```
 golf,minigolf,putt,putting,mini,course,pixel,cozy,forest,daily,ghost,friends,relaxing,casual,sports

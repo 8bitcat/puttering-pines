@@ -45,6 +45,16 @@ Gratis att spela: Mossängen, dagens hål och veckoturneringen, för alltid. Val
 Gjort av 8bitcat.
 ```
 
+**What's New**
+```
+Skogen har fått en ny dräkt!
+• Ny grafik: banor, granskog, mossfolket och menyer är ritade på nytt med mer djup och detalj.
+• Små hål visas större, så att det är lättare att sikta.
+• Ny musik och nya ljud i skogen.
+• Bjud in en vän: inbjudan och ditt resultat delas nu med länken till spelet i App Store.
+• «Fler spel» visar alltid våra senaste spel.
+```
+
 **Keywords**
 ```
 minigolf,golf,putt,putta,bana,pixel,mysig,skog,dagens,spöke,vänner,avkopplande,sport,familj
