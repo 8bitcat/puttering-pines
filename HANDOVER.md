@@ -1,8 +1,16 @@
-# Puttering Pines: överlämning (2026-12-14 kväll)
+# Puttering Pines: överlämning (2026-12-15 natt)
 
 ## Läget nu
-1.0 (bygge 1) väntar på App Review. Allt annat är klart. Inget arbete pågår.
+1.1 (bygge 2) väntar på App Review. OTA 1.0.2 är ute. Inget arbete pågår.
 
+## Senast (15 dec, Kontrolltornet «Dela + Fler spel»)
+- 1.0 godkänd och i App Store sedan 14 dec.
+- OTA 1.0.2 ute: grafiklyftet, AI-ljudet, delning med App Store-länken och Fler spel från appar.8bitcat.io (commits f8cb015, a378fce, tagg v1.0.2).
+- 1.1 bygge 2 har @capacitor/share (iOS delningsruta i appen). Inskick fe70ef2d-51b6-41c9-8801-ea3edbde00e8, AFTER_APPROVAL. Nya butiksbilder och What's New finns på 1.1.
+- Prov: `node tools/prov-dela.mjs [sv|en]`.
+- Vid avslag: rad i `D:\GamesProjects\APPLE-FEL.md`, rätta och skicka in igen.
+
+## Tidigare (14 dec)
 ## Klart
 - **App Store:** 1.0 bygge 1 inskickad 14 dec.
   - Inskick `bb5f11f2-4ac5-4757-8458-0b4e62f6b14a`, status WAITING_FOR_REVIEW vid senaste läsningen.
