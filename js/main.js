@@ -28,7 +28,7 @@ visaInfo(); vidAppinfo(visaInfo);
 G.leave = leaveHole;
 G.restart = restartHole;
 G.share = (r) => shareResult(r);
-G.invite = () => { const k = vanner.kod(); if (!k) { say1(L(['No connection to the server right now.', 'Ingen kontakt med servern just nu.']), 'bad'); return; } shareInvite(vanner.delaLank(), k); G.st8('bjud_in'); };
+G.invite = () => { const k = vanner.kod(); if (!k) { say1(L(['No connection to the server right now.', 'Ingen kontakt med servern just nu.']), 'bad'); return; } shareInvite(k); G.st8('bjud_in'); };
 
 // ---------- guiden: 1 = första hålet (dra och släpp), 3–6 = startskärmen (hål, parken, dagens hål, gåvan) ----------
 G.guide = 0;

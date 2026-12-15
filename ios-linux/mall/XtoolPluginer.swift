@@ -4,6 +4,7 @@ import AppPlugin
 import LocalNotificationsPlugin
 import PushNotificationsPlugin
 import CapacitorUpdaterPlugin
+import SharePlugin
 import NativePurchasesPlugin
 
 // xtool länkar med lld och -dead_strip, som tar bort pluginklasserna: Capacitor hittar dem bara via namn
@@ -16,6 +17,7 @@ enum XtoolPluginer {
         LocalNotificationsPlugin.self,
         PushNotificationsPlugin.self,
         CapacitorUpdaterPlugin.self,
+        SharePlugin.self,
         NativePurchasesPlugin.self,
     ]
 }

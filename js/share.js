@@ -1,17 +1,26 @@
 // Delningsbilden för dagens hål: bara resultatet (slag, par, stjärnor, sviten), inga slag som visar vägen.
-// I appen delas bilden med iOS delningsruta (Filesystem + Share); på webben med navigator.share eller som nedladdning.
+// I appen delas bilden med iOS delningsruta (Filesystem + Share) om de finns, annars texten + App Store-länken via flerspel8.dela.
 import { PAL, rect, fillPat, glow, draw, drawScaled, SPR, panel } from './gfx.js';
 import { text } from './font.js';
 import { L } from './i18n.js';
 import { streakNow } from './state.js';
 import { APP_STORE_ID } from './config.js';
+import { say1 } from './app.js';
 import { drawShareBackdrop, drawShareFolk } from './vista.js';
 import { scoreName } from './golf.js';
 
 const nameOf = (r) => L(scoreName(r.strokes, r.par));
+// Allt som delas bär spelets RIKTIGA App Store-länk (aldrig vår webbplats): flerspel8.dela bygger den av APP_STORE_ID.
+export const APP_LINK = `https://apps.apple.com/app/id${APP_STORE_ID}`;
+// utan delningsruta kopierar flerspel8 texten + länken: säg det, annars händer inget synligt
+const dela = async (text) => {
+  const r = await window.flerspel8?.dela({ id: APP_STORE_ID, text, titel: 'Puttering Pines' });
+  if (r === 'kopierad') say1(L(['Link copied. Paste it in a message to a friend.', 'Länken är kopierad. Klistra in den i ett meddelande till en vän.']), 'good');
+  return r;
+};
 export function shareText(r) {
   const st = '★'.repeat(r.stars || 0) + '☆'.repeat(3 - (r.stars || 0));
-  return L([r.strokes === 1 ? 'Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} stroke, par {4})\nCan you beat that?' : 'Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} strokes, par {4})\nCan you beat that?', 'Puttering Pines – dagens hål nr {0}\n{1} {2} ({3} slag, par {4})\nKlarar du det?'], r.hole?.n ?? '', st, nameOf(r), r.strokes, r.par) + `\nhttps://apps.apple.com/app/id${APP_STORE_ID}`;
+  return L([r.strokes === 1 ? 'Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} stroke, par {4})\nCan you beat that?' : 'Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} strokes, par {4})\nCan you beat that?', 'Puttering Pines – dagens hål nr {0}\n{1} {2} ({3} slag, par {4})\nKlarar du det?'], r.hole?.n ?? '', st, nameOf(r), r.strokes, r.par);
 }
 export function shareCanvas(r) {
   const W = 216, H = 216, k = document.createElement('canvas'); k.width = W; k.height = H;
@@ -35,26 +44,23 @@ export function shareCanvas(r) {
   return big;
 }
 export async function shareResult(r) {
-  const cv = shareCanvas(r), msg = shareText(r);
+  const msg = shareText(r);
   try { window.stats8?.h('dela'); } catch { /* ok */ }
   const P = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
   try {
+    // i appen: bilden på hålet + texten + App Store-länken i iOS delningsruta
     if (P?.Filesystem && P?.Share) {
-      const data = cv.toDataURL('image/png').split(',')[1];
+      const data = shareCanvas(r).toDataURL('image/png').split(',')[1];
       const f = await P.Filesystem.writeFile({ path: 'pines-hole.png', data, directory: 'CACHE' });
-      await P.Share.share({ text: msg, files: [f.uri] });
+      await P.Share.share({ title: 'Puttering Pines', text: msg, url: APP_LINK, files: [f.uri], dialogTitle: 'Puttering Pines' });
       return true;
     }
-    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
-    const file = new File([blob], 'pines-hole.png', { type: 'image/png' });
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ text: msg, files: [file] }); return true; }
-    if (navigator.share) { await navigator.share({ text: msg }); return true; }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pines-hole.png'; a.click();
-    return true;
-  } catch { return false; }
+  } catch (e) { if (/cancel|abort/i.test(String(e?.message || e?.name || e))) return false; }
+  // annars (och om bilden inte gick): texten + länken via flerspel8 (delningsruta eller kopierad länk)
+  try { return (await dela(msg)) !== 'avbruten'; } catch { return false; }
 }
-export async function shareInvite(link, code) {
+// «Bjud in en vän»: koden i texten, App Store-länken som länk (vännen skriver in koden under Kompisar)
+export async function shareInvite(code) {
   const msg = L(['Race my ghost ball on today\'s hole in Puttering Pines! My ranger code: {0}', 'Tävla mot min spökboll på dagens hål i Puttering Pines! Min banvaktskod: {0}'], code);
-  const P = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
-  try { if (P?.Share) await P.Share.share({ text: msg, url: link }); else if (navigator.share) await navigator.share({ text: msg, url: link }); else await navigator.clipboard?.writeText(msg + ' ' + link); return true; } catch { return false; }
+  try { return (await dela(msg)) !== 'avbruten'; } catch { return false; }
 }

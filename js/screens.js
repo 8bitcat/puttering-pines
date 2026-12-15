@@ -529,22 +529,47 @@ M.settings = (c) => {
 };
 
 const moreIcons = {};
-function moreIcon(id) { if (!(id in moreIcons)) { const i = new Image(); moreIcons[id] = null; i.onload = () => { moreIcons[id] = i; }; i.src = `img/more/${id}.jpg`; } return moreIcons[id]; }
+// ikonen: Apples (mzstatic) när listan kom från appar.8bitcat.io, annars spelets egen img/more/<id>.jpg
+function moreIcon(g) {
+  const k = g.ikon || g.id;
+  if (!(k in moreIcons)) {
+    const i = new Image(); moreIcons[k] = null;
+    i.onload = () => { moreIcons[k] = i; };
+    i.onerror = () => { if (g.ikon) { delete moreIcons[k]; g.ikon = ''; } };
+    i.src = g.ikon || `img/more/${g.id}.jpg`;
+  }
+  return moreIcons[k];
+}
+// «Fler spel från 8bitcat»: listan från appar.8bitcat.io via flerspel8 (sparad 12 h); utan nät MORE i data.js
+const BUNDLE = 'io.eightbitcat.putteringpines';
+const reservMore = () => MORE.filter((g) => g.id !== APP_STORE_ID && (!g.bara || g.bara === LANG))
+  .map((g) => ({ id: g.id, bundle: '', namn: g[LANG] || g.en || g.sv, ikon: '', url: `https://apps.apple.com/app/id${g.id}?pt=129555837&ct=putteringpines-flerspel&mt=8` }));
+const fler = { list: null, lang: null, busy: false };
+function flerLista() {
+  if ((!fler.list || fler.lang !== LANG) && !fler.busy) {
+    fler.busy = true; fler.lang = LANG;
+    const reserv = reservMore();
+    const p = window.flerspel8?.hamta ? window.flerspel8.hamta({ app: 'putteringpines', bundle: BUNDLE, reserv }) : Promise.resolve(reserv);
+    p.then((l) => { fler.list = (l || []).filter((g) => g && g.id !== APP_STORE_ID && g.bundle !== BUNDLE); }, () => { fler.list = reserv; })
+      .finally(() => { fler.busy = false; if (!fler.list?.length) fler.list = reserv; });
+  }
+  return fler.list || reservMore();
+}
 M.more = (c) => {
   const r = modal(c, 236, 330, L(['More games', 'Fler spel']), G.close);
-  const list = MORE.filter((g) => g.id !== APP_STORE_ID && (!g.bara || g.bara === LANG));
-  const y0 = r.y + para(c, L(['Other games and apps from 8bitcat. A tap opens the App Store.', 'Andra spel och appar från 8bitcat. Ett tryck öppnar App Store.']), r.x + 2, r.y, r.w - 4, { color: PAL.wd3 }) * LINE + 3;
+  const list = flerLista();
+  const y0 = r.y + para(c, L(['Our other games in the App Store. A tap opens the App Store.', 'Våra andra spel i App Store. Ett tryck öppnar App Store.']), r.x + 2, r.y, r.w - 4, { color: PAL.wd3 }) * LINE + 3;
   const rowH = 38, off = scroll(c, 'more', r.x, y0, r.w, r.y + r.h - y0, list.length * rowH);
   list.forEach((g, i) => {
     const yy = y0 + i * rowH - off;
     if (yy < y0 - rowH || yy > r.y + r.h) return;
     panel(c, r.x, yy, r.w - 4, rowH - 3, 'birch');
-    const im = moreIcon(g.id);
+    const im = moreIcon(g);
     rect(c, r.x + 3, yy + 2, 30, 30, PAL.wd4);
     if (im) { c.save(); c.imageSmoothingEnabled = true; c.drawImage(im, r.x + 4, yy + 3, 28, 28); c.restore(); }
-    para(c, g[LANG] || g.en || g.sv, r.x + 38, yy + 6, r.w - 64, { color: PAL.for1 });
+    para(c, g.namn, r.x + 38, yy + 6, r.w - 64, { color: PAL.for1 });
     icon(c, 'play', r.x + r.w - 24, yy + 9);
-    hit(r.x, yy, r.w - 4, rowH - 3, () => { G.st8('fler_spel_tryck'); openUrl(`https://apps.apple.com/app/id${g.id}?pt=129555837&ct=putteringpines-flerspel&mt=8`); });
+    hit(r.x, yy, r.w - 4, rowH - 3, () => { G.st8('fler_spel_tryck'); openUrl(g.url || `https://apps.apple.com/app/id${g.id}`); });
   });
   endScroll(c);
 };
