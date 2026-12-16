@@ -1,6 +1,6 @@
 {
-  "version": "1.0.2",
-  "title": "Ny grafik, musik och delning",
-  "zip": "app-paket/pines-1.0.2.zip",
-  "sha256": "a6be57a5156dc8ac89b1551df08d8739042382119995a153873a97b9d9c2935a"
+  "version": "1.0.3",
+  "title": "Ljudet spelas nu på iPhone",
+  "zip": "app-paket/pines-1.0.3.zip",
+  "sha256": "332c58b8168237feb3b272c7e56d0e74972d282640740f12c854b20362a4579f"
 }
