@@ -39,7 +39,7 @@
 Inget väntar på byggkön eller grafikkortet.
 
 ## Nästa steg
-- **Lyssna på telefonen:** starta appen två gånger (OTA byts vid nästa start). Musik och effekter ska höras, inte bara pip.
+- **Lyssna på telefonen (Carl gör det, App Store-läget 16 dec):** starta appen två gånger (OTA byts vid nästa start). Musik och effekter ska höras, inte bara pip.
 - **När 1.1 är godkänd:** versionen går ut av sig själv. Kontrollera med `node app/tools/asc-app.mjs koll` och rapportera till appstore-oversikt-4e.
 - **Vid avslag:**
   1. Lägg till en rad i `D:\GamesProjects\APPLE-FEL.md`.
