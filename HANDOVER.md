@@ -1,8 +1,8 @@
-# Puttering Pines: överlämning (2026-12-15 kl. 03.30)
+# Puttering Pines: överlämning (2026-12-16 kl. 08.15)
 
 ## Läget nu
 - 1.1 (bygge 2) är godkänd och ute i App Store (READY_FOR_SALE, koll 15 dec 17:10).
-- 1.0 finns i App Store, och självuppdateringen (OTA) 1.0.2 är ute.
+- 1.0 finns i App Store, och självuppdateringen (OTA) 1.0.3 är ute (16 dec: ljudet spelas nu på iPhone).
 - Inget arbete pågår.
 
 ## Klart
@@ -10,6 +10,7 @@
   - Köpen sasong ($6.99), vaska ($4.99) och kottpase ($1.99) är godkända.
   - Kina är avstängt (174 länder).
 - **OTA 1.0.1** (14 dec): engelsk texträttelse.
+- **OTA 1.0.3** (16 dec, tagg v1.0.3): ljudrättningen. Capacitors filserver svarar m4a med status 0, och sound.js kastade bort alla ljud. Pages visar 1.0.3, och sha256 (332c58b8…) stämmer. Prov: `node tools/prov-ljud-status0.mjs chrome`.
 - **OTA 1.0.2** (15 dec, tagg v1.0.2):
   - grafiklyftet i Cafe Tycoons stil och små hål i 2×;
   - AI-ljudet: 2 låtar och 30 ljud;
@@ -38,6 +39,7 @@
 Inget väntar på byggkön eller grafikkortet.
 
 ## Nästa steg
+- **Lyssna på telefonen:** starta appen två gånger (OTA byts vid nästa start). Musik och effekter ska höras, inte bara pip.
 - **När 1.1 är godkänd:** versionen går ut av sig själv. Kontrollera med `node app/tools/asc-app.mjs koll` och rapportera till appstore-oversikt-4e.
 - **Vid avslag:**
   1. Lägg till en rad i `D:\GamesProjects\APPLE-FEL.md`.
