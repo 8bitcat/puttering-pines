@@ -227,6 +227,13 @@ function aimInput(c, sx, sy, topH, botH, z, k = 1) {
     // prickad linje åt slagets håll
     const a = P.aim.angle, pw = P.aim.power, r0 = (z - 1) * 3, L0 = 8 + r0 + pw * 64;
     for (let d = 6 + r0; d < L0; d += 4) { const x = sx(b.x) + Math.cos(a) * d, y = sy(b.y) + Math.sin(a) * d; rect(c, x - 1, y - 1, 2, 2, PAL.for0); rect(c, x - 0.5, y - 0.5, 1, 1, pw > 0.85 ? PAL.au1 : PAL.cr0); }
+    // kraftbågen runt bollen (fingret skymmer mätaren längst ner): fylls medsols från toppen, grön → guld → röd
+    { const R = 11 + r0, n = 28, f = Math.round(n * pw), bx = sx(b.x), by = sy(b.y);
+      for (let i = 0; i < n; i++) {
+        const t = -Math.PI / 2 + (i / n) * Math.PI * 2, x = Math.round(bx + Math.cos(t) * R), y = Math.round(by + Math.sin(t) * R);
+        if (i < f) { rect(c, x - 1, y - 1, 3, 3, PAL.for0); rect(c, x, y, 1, 1, i / n > 0.85 ? PAL.rd1 : i / n > 0.6 ? PAL.au1 : PAL.cr0); }
+        else rect(c, x, y, 1, 1, 'rgba(20,30,16,0.55)');
+      } }
     // fingret
     const fx = Pt.x / k, fy = Pt.y / k;
     rect(c, fx - 1, fy - 1, 3, 3, 'rgba(233,240,208,0.5)');

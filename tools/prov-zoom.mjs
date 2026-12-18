@@ -44,7 +44,7 @@ const wid = rows.find((r) => r.Sw)?.id;
 if (wid) {
   const res = await pg.evaluate(async (id) => { const q = window.__pp; q.playHole(q.HOLES.find((x) => x.id === id)); await new Promise((r) => setTimeout(r, 1200)); const b = q._play().ball; return { y: b.y }; }, wid);
   const box = await pg.evaluate(() => { const r = document.getElementById('game').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-  await pg.mouse.move(box.x, box.y); await pg.mouse.down(); await pg.mouse.move(box.x, box.y + 40, { steps: 6 });
+  await pg.mouse.move(box.x, box.y); await pg.mouse.down(); await pg.mouse.move(box.x, box.y + 70, { steps: 6 });
   if (OUT) await pg.screenshot({ path: `${OUT}/sikta.png` });
   await pg.mouse.up(); await pg.waitForTimeout(400);
   const y2 = await pg.evaluate(() => window.__pp._play().ball.y);
