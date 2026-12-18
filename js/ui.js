@@ -101,7 +101,9 @@ function dot(c, x, y) {
 export function button(c, x, y, w, h, label, fn, o = {}) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   const K = KINDS[o.disabled ? 'dark' : o.kind || 'gold'] || KINDS.gold;
-  const down = hit(x, y, w, h, o.disabled ? o.onDisabled || null : fn, { quiet: o.quiet || (o.disabled && !o.onDisabled) }) && !o.disabled;
+  // tryckytan är minst 26×26 bildpunkter (44 pt på en iPhone) även när skylten ritas mindre
+  const eh = Math.max(h, 26), ew = Math.max(w, 26), hx = x - Math.floor((ew - w) / 2), hy = y - Math.floor((eh - h) / 2);
+  const down = hit(hx, hy, ew, eh, o.disabled ? o.onDisabled || null : fn, { quiet: o.quiet || (o.disabled && !o.onDisabled) }) && !o.disabled;
   const f = plaque(c, x, y, w, h, K, down);
   let scale = o.scale || 1, ic = o.icon;
   label = String(label ?? '');
@@ -118,7 +120,7 @@ export function button(c, x, y, w, h, label, fn, o = {}) {
 // fyrkantig ikonknapp (träskylt); o.on = grön, o.size, o.dot, o.badge
 export function iconButton(c, x, y, name, fn, o = {}) {
   x = Math.round(x); y = Math.round(y);
-  const s = o.size || 22, down = hit(x - 2, y - 2, s + 4, s + 4, fn);
+  const s = o.size || 22, e = Math.max(s + 4, 26), d = Math.floor((e - s) / 2), down = hit(x - d, y - d, e, e, fn);
   const f = plaque(c, x, y, s, s, o.on ? KINDS.green : KINDS.wood, down);
   if (s >= 22 && !down) for (const [nx, ny] of [[f.x + 1, f.y + 2], [f.x + f.w - 2, f.y + 2]]) { rect(c, nx, ny, 1, 1, PAL.br1); }
   icon(c, name, f.x + Math.round((f.w - 16) / 2), f.y + Math.round((f.h - 16) / 2));
@@ -131,7 +133,7 @@ export function iconButton(c, x, y, name, fn, o = {}) {
 }
 // liten trälapp med kryss (stäng)
 function closeTag(c, x, y, fn) {
-  const s = 18, down = hit(x - 2, y - 2, s + 4, s + 4, fn);
+  const s = 18, down = hit(x - 4, y - 4, s + 8, s + 8, fn);   // tryckytan 26 (44 pt), bilden 18
   rect(c, x + 8, y - 3, 2, 4, PAL.pn4); rect(c, x + 8, y - 3, 1, 3, PAL.sa2);   // snöret
   const f = plaque(c, x, y, s, s, KINDS.wood, down);
   icon(c, 'close', f.x + Math.round((f.w - 16) / 2), f.y + Math.round((f.h - 16) / 2));
