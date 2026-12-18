@@ -48,7 +48,7 @@ G.onHoleDone = (r) => {
   if (r.picked) note = L(['The moss folk carried it in. Try again for stars!', 'Mossfolket bar in den. Försök igen för stjärnor!']);
   else if (res.best) note = L(['New personal best!', 'Nytt personligt rekord!']);
   if (areaDone) { const g = nextGoal(); note = L(['{0} is done!', '{0} är klar!'], L(AREAS[h.area].name)) + (g.kind === 'repair' ? ' ' + L(['Next: repair {0}.', 'Nästa: laga {0}.'], L(AREAS[g.area].name)) : ''); }
-  G.show('result', { title: scoreName(r.strokes, r.par), strokes: r.strokes, par: r.par, stars: r.picked ? 0 : res.stars, cones: res.cones, note, ghost: r.ghost, next: areaDone ? null : next, t0: G.t });
+  G.show('result', { title: scoreName(r.strokes, r.par), strokes: r.strokes, par: r.par, stars: r.picked ? 0 : res.stars, cones: res.cones, note, ghost: r.ghost, next: areaDone ? null : next, t0: G.t, hole: h, picked: r.picked });
   if (first) G.st8('forsta_vinst');
   if (res.first && h.n === 3 && h.area === 'meadow') G.st8('hal3_klar');
   if (res.first && h.n === 9) G.st8('del_' + h.area + '_klar');

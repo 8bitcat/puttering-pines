@@ -18,8 +18,11 @@ const dela = async (text) => {
   if (r === 'kopierad') say1(L(['Link copied. Paste it in a message to a friend.', 'Länken är kopierad. Klistra in den i ett meddelande till en vän.']), 'good');
   return r;
 };
+// ett hål i parken (inte dagens): hålets namn i stället för numret
+const parkName = (r) => L(r.hole?.name || ['a hole', 'ett hål']);
 export function shareText(r) {
   const st = '★'.repeat(r.stars || 0) + '☆'.repeat(3 - (r.stars || 0));
+  if (!r.daily) return L([r.strokes === 1 ? 'Puttering Pines – {0}\n{1} {2} ({3} stroke, par {4})\nCan you beat that?' : 'Puttering Pines – {0}\n{1} {2} ({3} strokes, par {4})\nCan you beat that?', 'Puttering Pines – {0}\n{1} {2} ({3} slag, par {4})\nKlarar du det?'], parkName(r), st, nameOf(r), r.strokes, r.par);
   return L([r.strokes === 1 ? 'Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} stroke, par {4})\nCan you beat that?' : 'Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} strokes, par {4})\nCan you beat that?', 'Puttering Pines – dagens hål nr {0}\n{1} {2} ({3} slag, par {4})\nKlarar du det?'], r.hole?.n ?? '', st, nameOf(r), r.strokes, r.par);
 }
 export function shareCanvas(r) {
@@ -29,7 +32,7 @@ export function shareCanvas(r) {
   panel(c, 18, 10, W - 36, 34, 'plank');
   text(c, 'PUTTERING PINES', W / 2, 21, { align: 'c', color: PAL.au1, outline: PAL.wd4 });
   panel(c, 30, 52, W - 60, 104, 'birch');
-  text(c, L(['Today\'s hole No. {0}', 'Dagens hål nr {0}'], r.hole?.n ?? ''), W / 2, 60, { align: 'c', color: PAL.wd3 });
+  text(c, r.daily ? L(['Today\'s hole No. {0}', 'Dagens hål nr {0}'], r.hole?.n ?? '') : parkName(r), W / 2, 60, { align: 'c', color: PAL.wd3 });
   glow(c, W / 2, 86, 22, '#f2d34b', 1.3);
   drawScaled(c, SPR.flagga(), W / 2 - 16, 70, 2);
   text(c, nameOf(r), W / 2, 106, { align: 'c', scale: 2, color: PAL.gr0, outline: PAL.cr0 });

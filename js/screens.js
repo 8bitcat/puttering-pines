@@ -251,7 +251,13 @@ M.area = (c, a) => {
 
 M.result = (c, d) => {
   const noteLines = d.note ? Math.ceil(d.note.length / 34) : 0;
-  const r = modal(c, 222, (d.daily ? 196 : 168) + (d.cones ? 0 : -22) + noteLines * LINE + (d.ghost?.strokes != null ? 13 : 0), null, null);
+  // vad kottarna är till för (u7) och vad Säsongskortet hade gett (m2)
+  const goal = nextGoal(), ga = goal.kind === 'repair' ? goal.area : goal.kind === 'finish' ? goal.next : null, gc = ga ? AREAS[ga].cost : 0;
+  const canFix = goal.kind === 'repair' && S.cones >= gc;
+  const goalTxt = d.cones && ga ? (canFix ? L(['You can repair {0} now!', 'Du kan laga {0} nu!'], L(AREAS[ga].name)) : L(['Pinecones repair the park: {0}/{1} for {2}', 'Kottarna lagar parken: {0}/{1} till {2}'], Math.min(S.cones, gc), gc, L(AREAS[ga].name))) : '';
+  const passTip = d.cones && !season() && S.days.length >= 2;
+  const parkShare = !d.daily && !d.picked && d.strokes < d.par;   // hole in one eller birdie på parkens hål
+  const r = modal(c, 222, (d.daily ? 210 : 176) + (d.cones ? 0 : -22) + (goalTxt ? 12 : 0) + (parkShare ? 30 : 0) + noteLines * LINE + (d.ghost?.strokes != null ? 13 : 0), null, null);
   const cx = r.x + r.w / 2, age = G.t - (d.t0 || 0);
   for (let i = 0; i < 12; i++) { const a = G.t * 1.2 + i * 0.52, rr = 40 + Math.sin(G.t * 3 + i) * 4; rect(c, cx + Math.cos(a) * rr, r.y + 18 + Math.sin(a) * rr * 0.4, 2, 2, [PAL.au1, PAL.gr3, PAL.wd0][i % 3]); }
   text(c, L(d.title), cx, r.y + 2, { align: 'c', scale: 2, color: d.strokes <= d.par ? PAL.au2 : PAL.wd2, outline: PAL.cr0 });
@@ -261,18 +267,30 @@ M.result = (c, d) => {
   // stjärnorna tänds en i taget
   for (let i = 0; i < 3; i++) { const on = i < d.stars && age > 0.3 + i * 0.25; text(c, on ? '★' : '☆', cx - 30 + i * 22, r.y + 38, { scale: 2, color: on ? PAL.au1 : PAL.cr3, outline: on ? PAL.wd3 : null }); }
   let y = r.y + 62;
-  if (d.cones) { draw(c, SPR.kotte(), cx - 30, y - 3); text(c, `+${d.cones}`, cx - 10, y + 2, { scale: 2, color: PAL.wd2 }); y += 22; }
+  if (d.cones) {
+    const k = Math.min(1, Math.max(0, (age - 0.9) / 0.6)), shown = Math.round(d.cones * k);   // räknas upp
+    const tw = 28 + textW(`+${d.cones}`, 2) + (passTip ? 6 + textW(L(['(+{0} with the Season Pass)', '(+{0} med Säsongskortet)'], d.cones * 2)) : 0), x0 = Math.round(cx - tw / 2);
+    draw(c, SPR.kotte(), x0, y - 3); text(c, `+${shown}`, x0 + 20, y + 2, { scale: 2, color: PAL.wd2 });
+    if (passTip) {
+      const px = x0 + 26 + textW(`+${d.cones}`, 2);
+      text(c, L(['(+{0} with the Season Pass)', '(+{0} med Säsongskortet)'], d.cones * 2), px, y + 6, { color: PAL.rd2 });
+      hit(px - 2, y - 4, tw - (px - x0) + 4, 22, () => { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; G.st8('kop_tips_sasong'); });
+    }
+    y += 20;
+    if (goalTxt) { text(c, goalTxt, cx, y, { align: 'c', color: canFix ? PAL.gr0 : PAL.wd3 }); y += 12; }
+  }
   if (d.note) { y += para(c, d.note, r.x + 4, y, r.w - 8, { color: PAL.gr0, align: 'c' }) * LINE + 2; }
   if (d.ghost?.strokes != null) { text(c, d.strokes < d.ghost.strokes ? L(['You beat {0} ({1})!', 'Du slog {0} ({1})!'], d.ghost.name, d.ghost.strokes) : d.strokes === d.ghost.strokes ? L(['Tied with {0}', 'Lika med {0}'], d.ghost.name) : L(['{0} did it in {1}', '{0} klarade det på {1}'], d.ghost.name, d.ghost.strokes), cx, y, { align: 'c', color: PAL.wd3 }); y += 13; }
   const bw = r.w, by = r.y + r.h - 50;
   if (d.daily) {
-    button(c, r.x, by - 26, bw, 22, L(['Share result', 'Dela resultatet']), () => G.share?.(d), { kind: 'green', icon: 'share' });
+    button(c, r.x, by - 30, bw, 26, L(['Share result', 'Dela resultatet']), () => G.share?.(d), { kind: 'green', icon: 'share' });
     const half = (bw - 6) >> 1;
     button(c, r.x, by, half, 22, L(['Friends', 'Kompisar']), () => { G.modal = 'friends'; }, { kind: 'cream', icon: 'friends' });
     button(c, r.x + half + 6, by, half, 22, L(['Cup', 'Turnering']), () => { G.modal = 'cup'; }, { kind: 'cream', icon: 'trophy' });
     button(c, r.x, by + 26, bw, 22, L(['Home', 'Hem']), () => { G.close(); G.leave(); }, { kind: 'gold', icon: 'home' });
   } else {
     const nh = d.next;
+    if (parkShare) button(c, r.x, by - 32, bw, 26, L(['Share', 'Dela']), () => G.share?.(d), { kind: 'green', icon: 'share' });
     button(c, r.x, by - 2, bw, 26, nh ? L(['Next hole', 'Nästa hål']) : L(['Park map', 'Parkkartan']), () => { G.close(); if (nh) playHole(nh); else { G.leave(); G.go('map'); } }, { kind: 'gold', icon: nh ? 'next' : 'map' });
     const half = (bw - 6) >> 1;
     button(c, r.x, by + 28, half, 20, L(['Retry', 'Igen']), () => { G.close(); G.restart(); }, { kind: 'cream', icon: 'retry' });
