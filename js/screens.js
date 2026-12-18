@@ -325,11 +325,13 @@ async function doBuy(k) {
 }
 async function doRestore() { const n = await restore(); say1(n === 'web' ? L(['Purchases are made in the iPhone app.', 'Köp görs i iPhone-appen.']) : n === 'error' ? L(['Could not reach the App Store.', 'Kunde inte nå App Store.']) : n > 0 ? L(['Purchases restored.', 'Köpen är återställda.']) : L(['Nothing to restore.', 'Inget att återställa.'])); }
 M.shop = (c, d) => {
-  const r = modal(c, 240, 344, L(['Shop', 'Butik']), G.close);
+  const r = modal(c, 240, 362, L(['Shop', 'Butik']), G.close);
   let y = r.y;
   if (d.pitch) { y += para(c, d.pitch, r.x + 2, y, r.w - 4, { color: PAL.rd2, align: 'c' }) * LINE + 4; }
-  for (const k of ORDER) {
-    const p = PRODUCTS[k], big = k === 'sasong', h = big ? 72 : 60, own = p.once && owns(k), mark = d.mark === k;
+  // erbjudandet först så länge det gäller; köpknapparna 26 bildpunkter höga (44 pt på en iPhone)
+  const offer = bagOffer() && !owns('vaska'), order = offer ? ['vaska', ...ORDER.filter((k) => k !== 'vaska')] : ORDER;
+  for (const k of order) {
+    const p = PRODUCTS[k], big = k === 'sasong', h = big ? 78 : 64, own = p.once && owns(k), mark = d.mark === k;
     panel(c, r.x, y, r.w, h, big ? 'plank' : 'birch');
     if (mark && Math.floor(G.t * 3) % 2) { c.strokeStyle = PAL.au1; c.lineWidth = 1; c.strokeRect(r.x + 0.5, y + 0.5, r.w - 1, h - 1); }
     rect(c, r.x + 5, y + 7, 26, 26, PAL.pn4); rect(c, r.x + 6, y + 8, 24, 24, big ? PAL.pn2 : PAL.pa2);
@@ -337,15 +339,15 @@ M.shop = (c, d) => {
     text(c, L(PTEXT[k].name), r.x + 36, y + 6, { color: big ? PAL.au0 : PAL.wd3 });
     para(c, L(PTEXT[k].desc), r.x + 36, y + 17, r.w - 42, { color: big ? PAL.cr1 : PAL.for1 });
     if (k === 'vaska' && bagOffer() && !own) { const left = Math.max(0, S.bagUntil - Date.now()); text(c, L(['Starter offer · {0} h left', 'Starterbjudande · {0} h kvar'], Math.ceil(left / 3600e3)), r.x + 6, y + h - 16, { color: PAL.rd2 }); }
-    const bw = 74, bx = r.x + r.w - bw - 6, by2 = y + h - 21;
-    if (own) { icon(c, 'check', bx + 6, by2 + 1); text(c, L(['Owned', 'Ägs']), bx + 24, by2 + 6, { color: big ? PAL.gr4 : PAL.gr0 }); }
-    else button(c, bx, by2, bw, 18, buying === k ? '…' : priceText(k), () => doBuy(k), { kind: big ? 'gold' : 'green' });
+    const bw = 78, bx = r.x + r.w - bw - 6, by2 = y + h - 30;
+    if (own) { icon(c, 'check', bx + 6, by2 + 5); text(c, L(['Owned', 'Ägs']), bx + 24, by2 + 10, { color: big ? PAL.gr4 : PAL.gr0 }); }
+    else button(c, bx, by2, bw, 26, buying === k ? '…' : priceText(k), () => doBuy(k), { kind: big || (k === 'vaska' && offer) ? 'gold' : 'green' });
     y += h + 4;
   }
-  button(c, r.x, y, r.w, 22, L(['Ranger\'s Shed: spend pinecones', 'Banvaktens bod: handla för kottar']), () => { G.modal = 'bod'; G.mdata = {}; }, { kind: 'wood', icon: 'kotte' });
-  y += 26;
-  button(c, r.x + 30, y, r.w - 60, 18, L(['Restore purchases', 'Återställ köp']), doRestore, { kind: 'cream', icon: 'restore' });
-  para(c, L(['One-time purchases, no subscriptions. No ads, no tracking. Leaderboards are skill only.', 'Engångsköp, inga prenumerationer. Ingen reklam, ingen spårning. Topplistorna avgörs bara av skicklighet.']), r.x + 2, y + 22, r.w - 4, { color: PAL.wd3, align: 'c' });
+  button(c, r.x, y, r.w, 26, L(['Ranger\'s Shed: spend pinecones', 'Banvaktens bod: handla för kottar']), () => { G.modal = 'bod'; G.mdata = {}; }, { kind: 'wood', icon: 'kotte' });
+  y += 30;
+  button(c, r.x + 30, y, r.w - 60, 26, L(['Restore purchases', 'Återställ köp']), doRestore, { kind: 'cream', icon: 'restore' });
+  para(c, L(['One-time purchases, no subscriptions. No ads, no tracking. Leaderboards are skill only.', 'Engångsköp, inga prenumerationer. Ingen reklam, ingen spårning. Topplistorna avgörs bara av skicklighet.']), r.x + 2, y + 30, r.w - 4, { color: PAL.wd3, align: 'c' });
 };
 // boden: klubbor, bollar och spår för kottar. Det man äger väljs direkt.
 M.bod = (c, d) => {
