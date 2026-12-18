@@ -386,7 +386,7 @@ M.bod = (c, d) => {
     const sub = own ? (sel ? L(['Selected', 'Vald']) : L(['Tap to use', 'Tryck för att välja'])) : info.cost ? L(['{0} pinecones', '{0} kottar'], info.cost) : info.season ? L(['Season Pass', 'Säsongskortet']) : info.streak ? L(['Daily gift, day 7', 'Dagens gåva, dag 7']) : info.area ? L(['Repair {0}', 'Laga {0}'], L(AREAS[info.area].name)) : '';
     text(c, sub, r.x + 30, yy + 16, { color: sel ? PAL.cr1 : PAL.for1 });
     if (tab === 'clubs' && !own) para(c, '', 0, 0, 1);
-    if (sel) icon(c, 'check', r.x + r.w - 24, yy + 6); else if (!own && info.cost) button(c, r.x + r.w - 58, yy + 6, 50, 16, String(info.cost), () => { if (buyItem(k, info.cost)) { play('kop'); choose(tab, k); G.st8('bod_kop'); } else { play('fel'); say1(L(['Not enough pinecones yet.', 'Inte tillräckligt med kottar än.'])); } }, { kind: S.cones >= info.cost ? 'gold' : 'dark' });
+    if (sel) icon(c, 'check', r.x + r.w - 24, yy + 6); else if (!own && info.cost) button(c, r.x + r.w - 58, yy + 6, 50, 16, String(info.cost), () => { if (buyItem(k, info.cost)) { play('kop'); choose(tab, k); G.st8('bod_kop'); } else if (S.days.length >= 2) { play('fel'); G.modal = 'shop'; G.mdata = { mark: 'kottpase', pitch: L(['{0} more pinecones for {1}.', '{0} kottar till för {1}.'], info.cost - S.cones, L(info.name)) }; G.st8('butik_fran_bod'); } else { play('fel'); say1(L(['Not enough pinecones yet. Sink balls in few strokes to earn more.', 'Inte tillräckligt med kottar än. Sänk bollen på få slag för fler.'])); } }, { kind: S.cones >= info.cost ? 'gold' : 'dark' });
     else if (!own) icon(c, 'lock', r.x + r.w - 24, yy + 6);
     hit(r.x, yy, r.w - 60, rowH - 3, () => { if (own) { choose(tab, k); play('upplast', 0.5); } else if (info.season) { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; } });
   });
@@ -540,6 +540,15 @@ M.cup = (c) => {
   if (Object.keys(S.cupSeen).length && !season()) { button(c, r.x, y, r.w, 26, L(PTEXT.sasong.name) + ' · ' + priceText('sasong'), () => { G.modal = 'shop'; G.mdata = { mark: 'sasong', pitch: L(['Play every old daily hole to practise for the cup.', 'Spela alla gamla dagens hål och öva inför turneringen.']) }; }, { kind: 'gold', icon: 'calendar' }); y += 30; }
   const rows = d?.rader || [];
   if (!rows.length) { para(c, cup.busy ? L(['Fetching the league …', 'Hämtar ligan …']) : d === null && !cup.busy ? L(['No connection to the league right now.', 'Ingen kontakt med ligan just nu.']) : L(['Play today\'s hole to join this week\'s league!', 'Spela dagens hål för att gå med i veckans liga!']), r.x + 4, y + 10, r.w - 8, { color: PAL.wd3, align: 'c' }); if (!S.daily[today()]) button(c, r.x + 30, y + 44, r.w - 60, 26, L(['Today\'s hole', 'Dagens hål']), () => { G.close(); playDaily(); }, { kind: 'gold', icon: 'sun' }); return; }
+  // din plats först, och hur många poäng som fattas till pallen
+  const me = rows.findIndex((q) => q.jag);
+  if (me >= 0) {
+    panel(c, r.x, y, r.w, 30, 'plank');
+    text(c, L(['Your place: {0} of {1}', 'Din plats: {0} av {1}'], me + 1, rows.length), r.x + 8, y + 6, { color: PAL.au0, shadow: PAL.wd4 });
+    const gap = me > 2 ? rows[2].poang - rows[me].poang + 1 : 0;
+    text(c, me <= 2 ? L(['On the podium! Keep it up.', 'På pallen! Håll i det.']) : L(['{0} points to place 3', '{0} poäng till plats 3'], gap), r.x + 8, y + 17, { color: PAL.cr1 });
+    y += 34;
+  }
   const rowH = 18, off = scroll(c, 'cup', r.x, y, r.w, r.y + r.h - y, rows.length * rowH);
   rows.forEach((q, i) => {
     const yy = y + i * rowH - off;
