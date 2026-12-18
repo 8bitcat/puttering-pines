@@ -72,11 +72,16 @@ export function drawHome(c, dt) {
   bar(c, ix, py + 34, iw, gf);
   hit(ix, py + 20, iw, 22, () => G.go('map'));
   let y = py + 46;
-  const nh = nextHole();
-  button(c, ix, y, iw, 32, nh ? L(['Play', 'Spela']) : L(['Park map', 'Parkkartan']), () => { if (nh) playHole(nh); else G.go('map'); }, { kind: 'gold', icon: 'play', scale: 2 });
+  // huvudknappen: nästa hål; när allt är spelat «Laga …» om kottarna räcker, annars det hål som ger flest nya stjärnor
+  const nh = nextHole(), canFix = !nh && goal.kind === 'repair' && S.cones >= goal.cost, rh = !nh && !canFix ? replayHole() : null;
+  const main = nh ? { t: L(['Play', 'Spela']), ic: 'play', go: () => playHole(nh), sub: `${L(AREAS[nh.area].name)} · ${L(['hole {0}', 'hål {0}'], nh.n)} · ${L(nh.name)}` }
+    : canFix ? { t: L(['Repair {0} · {1}', 'Laga {0} · {1}'], L(AREAS[goal.area].name), goal.cost), ic: 'hammer', go: () => { G.go('map'); doRepair(goal.area); }, sub: L(['Nine new holes and a gift from the moss folk', 'Nio nya hål och en gåva från mossfolket']) }
+    : rh ? { t: L(['Replay', 'Spela om']), ic: 'play', go: () => playHole(rh), sub: `${L(rh.name)} · ${'★'.repeat(S.holes[rh.id]?.stars || 0)}${'☆'.repeat(3 - (S.holes[rh.id]?.stars || 0))} · ${L(['more pinecones', 'fler kottar'])}` }
+    : { t: L(['Park map', 'Parkkartan']), ic: 'play', go: () => G.go('map'), sub: L(['Replay holes for more stars', 'Spela om hål för fler stjärnor']) };
+  button(c, ix, y, iw, 32, main.t, main.go, { kind: 'gold', icon: main.ic, scale: 2, dot: canFix });
   anchor('play', ix, y, iw, 32);
   y += 34;
-  text(c, nh ? `${L(AREAS[nh.area].name)} · ${L(['hole {0}', 'hål {0}'], nh.n)} · ${L(nh.name)}` : L(['Replay holes for more stars', 'Spela om hål för fler stjärnor']), x + w / 2, y, { align: 'c', color: PAL.cr2 });
+  text(c, main.sub, x + w / 2, y, { align: 'c', color: PAL.cr2 });
   y += 12;
   const done = S.daily[today()];
   button(c, ix, y, iw, 26, done ? L([done.strokes === 1 ? 'Today\'s hole: {0} stroke ✓' : 'Today\'s hole: {0} strokes ✓', 'Dagens hål: {0} slag ✓'], done.strokes) : L(['Today\'s hole', 'Dagens hål']), () => { if (done) G.show('daily'); else playDaily(); }, { kind: done ? 'green' : 'wood', icon: done ? 'check' : 'sun', dot: !done });
@@ -105,6 +110,16 @@ export function drawHome(c, dt) {
     hit(bx, by2, bw, 26, () => G.show('shop', { mark: 'vaska' }));
   }
   guideHome(c);
+}
+
+// hålet som ger flest nya stjärnor att spela om: färst stjärnor, i den senast öppnade delen först
+function replayHole() {
+  let best = null, bs = 3;
+  for (const a of [...AREA_ORDER].reverse()) {
+    if (areaState(a) !== 'open') continue;
+    for (const h of holesIn(a)) { const st = S.holes[h.id]?.stars ?? 0; if (st < bs) { bs = st; best = h; } }
+  }
+  return best;
 }
 
 // ---------- guiden (steg 3–5 på startskärmen; 1–2 är på första hålet) ----------
