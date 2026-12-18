@@ -1,5 +1,5 @@
 // Puttering Pines – start och huvudloop.
-import { cv, ctx, V, resize, PAL, rect, drawScaled, SPR } from './gfx.js';
+import { cv, ctx, V, resize, PAL, rect, drawScaled, SPR, worldCanvas } from './gfx.js';
 import { text } from './font.js';
 import { initInput, begin, end } from './ui.js';
 import { G, drawToast, say1 } from './app.js';
@@ -119,6 +119,7 @@ function frame(now) {
     rect(ctx, 0, 0, V.W, V.H, PAL.for1);
     text(ctx, 'PUTTERING PINES', V.W / 2, V.H / 2 - 20, { align: 'c', color: PAL.au1, scale: 2, outline: PAL.for0 });
   } else {
+    if (G.screen !== 'play') worldCanvas(0);
     if (G.screen === 'play') drawPlay(ctx, dt); else if (G.screen === 'map') drawMap(ctx); else drawHome(ctx, dt);
     if (G.modal) drawModal(ctx);
     drawToast(ctx);

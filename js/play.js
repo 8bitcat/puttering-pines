@@ -1,6 +1,6 @@
 // Spelskärmen: ett hål. Dra bakåt från bollen för att sikta och välja kraft, släpp för att slå. Fysiken i golf.js körs
 // i fasta steg; spökbollen (en väns eller ditt eget bästa) slår sitt slag samtidigt som du slår ditt.
-import { V, PAL, rect, panel, icon, draw, SPR, drawBall, glow, TRAILS, BALLS, mixc } from './gfx.js';
+import { V, PAL, rect, panel, icon, draw, SPR, drawBall, glow, TRAILS, BALLS, mixc, worldCanvas } from './gfx.js';
 import { text, textW, para, LINE } from './font.js';
 import { pointer, onHit, iconButton, button, hit } from './ui.js';
 import { G, say1 } from './app.js';
@@ -23,6 +23,16 @@ function zoomFor(C) {
   if (ZOFF) return 1;
   const bb = playBox(C), m = 2 * (railW(2) + 6), { availH } = bars();
   return (bb.x1 - bb.x0) * 2 + m <= V.W && (bb.y1 - bb.y0) * 2 + m <= availH ? 2 : 1;
+}
+// Zoom i steg: får hålet inte plats i 2× ritas banan på en egen duk med större, jämna bildpunkter (Sw skärmpixlar
+// per bildpunkt i stället för V.S, t.ex. 7 i stället för 5 på en iPhone = 1,4×), så att den fyller skärmen.
+// → Sw (skärmpixlar per bildpunkt) eller 0 = vanlig 1×.
+function worldScale(C) {
+  if (ZOFF || zoomFor(C) > 1 || typeof document === 'undefined') return 0;
+  // bredden avgör (som i 1× rullar kameran med bollen om banan är högre än skärmen), högst 1,8×
+  const bb = playBox(C), m = 2 * (railW(1) + 6), dw = V.W * V.S;
+  for (let Sw = Math.min(2 * V.S - 1, Math.floor(V.S * 1.8)); Sw > V.S; Sw--) if ((bb.x1 - bb.x0) + m <= dw / Sw) return Sw;
+  return 0;
 }
 const bakeAt = (C, z) => (typeof document !== 'undefined' ? bake(C, z, { w: V.W, h: V.H }) : null);
 export const playing = () => !!P;
@@ -93,7 +103,7 @@ function doShot(angle, power) {
 }
 
 // ---------- bildrutan ----------
-export function drawPlay(c, dt) {
+export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans egen duk medan banan ritas)
   if (!P) return;
   const C = P.C, b = P.ball;
   // fysiken i fasta steg
@@ -113,25 +123,33 @@ export function drawPlay(c, dt) {
   const zw = zoomFor(C);
   if (zw !== P.z || (P.baked && zw > 1 && (P.baked.canvas.width < V.W + 16 || P.baked.canvas.height < V.H + 16))) { P.z = zw; P.baked = bakeAt(C, zw); P.camY = null; }
   const z = P.z;
+  // banans duk: den vanliga, eller en egen med större bildpunkter (k = hur många av gränssnittets bildpunkter en är)
+  const Sw = z > 1 ? 0 : worldScale(C), wd = worldCanvas(Sw), k = Sw ? Sw / V.S : 1;
+  const m = c;
+  if (wd) { c.clearRect(0, 0, V.W, V.H); c = wd.c; }
+  const WW = wd ? wd.W : V.W, WH = wd ? wd.H : V.H, tH = topH / k, aH = availH / k;
   // kameran
   let ox, oy;
   if (z > 1) {   // hela spelytan syns: stilla, mitt mellan listerna
     const bb = playBox(C);
     ox = Math.round(V.W / 2 - ((bb.x0 + bb.x1) / 2) * z); oy = Math.round(topH + availH / 2 - ((bb.y0 + bb.y1) / 2) * z);
   } else {
-    ox = Math.round((V.W - C.w) / 2);
+    const bb = wd ? playBox(C) : null;
+    ox = Math.round(wd ? WW / 2 - (bb.x0 + bb.x1) / 2 : (V.W - C.w) / 2);
     let want;
-    if (C.h <= availH) want = -(availH - C.h) / 2;
-    else want = Math.max(0, Math.min(C.h - availH, b.y - availH * 0.55));
-    if (P.camY == null) P.camY = C.h <= availH ? want : Math.max(0, Math.min(C.h - availH, C.cup.y - availH / 2));
+    // i 1× hela banan (C), på den egna duken spelytan med räcke (bb)
+    const y0 = wd ? bb.y0 - 12 : 0, y1 = wd ? bb.y1 + 12 : C.h, fits = y1 - y0 <= aH;
+    if (fits) want = (y0 + y1) / 2 - aH / 2;   // hela banan syns: stilla, mitt mellan listerna
+    else want = Math.max(y0, Math.min(y1 - aH, b.y - aH * 0.55));
+    if (P.camY == null || P.camSw !== Sw) { P.camSw = Sw; P.camY = fits ? want : Math.max(y0, Math.min(y1 - aH, C.cup.y - aH / 2)); }
     const introLeft = P.intro - (G.t - P.t0);
-    if (introLeft < 0.9 || C.h <= availH) P.camY += (want - P.camY) * Math.min(1, dt * (b.moving ? 5 : 3));
-    oy = Math.round(topH - P.camY);
+    if (introLeft < 0.9 || fits) P.camY += (want - P.camY) * Math.min(1, dt * (b.moving ? 5 : 3));
+    oy = Math.round(tH - P.camY);
   }
   const sx = (x) => ox + x * z, sy = (y) => oy + y * z;   // banans koordinater → skärmen
 
   // banan
-  rect(c, 0, 0, V.W, V.H, PAL.for1);
+  rect(c, 0, 0, WW, WH, PAL.for1);
   if (P.baked) c.drawImage(P.baked.canvas, ox - P.baked.ox, oy - P.baked.oy);
   // åskådarna står bakom räcket, alltså före flaggan och svamparna (som står på banan framför dem)
   drawMossFolk(c, P.spect, ox, oy, G.t, P.done || (G.t - P.cheer < 2.5 && P.cheer), z);
@@ -152,8 +170,6 @@ export function drawPlay(c, dt) {
     g.trail.forEach(([x, y], i) => { if (z > 1 || i % 2 === 0) rect(c, sx(x), sy(y), 1, 1, 'rgba(232,228,255,0.45)'); });
     if (!g.ball.inTunnel && !(g.ball.sunk && G.t - g.sunkAt > 1.5)) {
       ball(c, sx(g.ball.x), sy(g.ball.y), 'spok', 0.55, z);
-      const nm = g.name, w = textW(nm) + 6, lx = Math.round(sx(g.ball.x) - w / 2), ly = Math.round(sy(g.ball.y) - 15 - (z - 1) * 3);
-      rect(c, lx, ly, w, 10, 'rgba(27,42,31,0.75)'); text(c, nm, lx + 3, ly + 1, { color: '#e8e4ff' });
     }
   }
   // banvakten står bredvid bollen när den ligger still
@@ -164,10 +180,17 @@ export function drawPlay(c, dt) {
   P.sparks = P.sparks.filter((s) => G.t - s.t < s.life);
   for (const s of P.sparks) { const k = G.t - s.t; rect(c, sx(s.x + s.vx * k), sy(s.y + s.vy * k + 60 * k * k), 2, 2, s.col); }
   // siktet
-  aimInput(c, sx, sy, topH, botH, z);
+  aimInput(c, sx, sy, topH, botH, z, k);
+  // texterna ovanpå banan ritas på gränssnittets duk (samma pixelstorlek som resten av texten)
+  c = m;
+  const msx = (x) => sx(x) * k, msy = (y) => sy(y) * k;
+  if (g && !g.ball.inTunnel && !(g.ball.sunk && G.t - g.sunkAt > 1.5)) {
+    const nm = g.name, w = textW(nm) + 6, lx = Math.round(msx(g.ball.x) - w / 2), ly = Math.round(msy(g.ball.y) - 15 - (z - 1) * 3 - (k - 1) * 4);
+    rect(c, lx, ly, w, 10, 'rgba(27,42,31,0.75)'); text(c, nm, lx + 3, ly + 1, { color: '#e8e4ff' });
+  }
   if (P.done && G.t - P.cheer < 1.2) {
     const nm = P.ball.strokes === 1 ? L(['HOLE IN ONE!', 'HOLE IN ONE!']) : null;
-    if (nm) text(c, nm, V.W / 2, Math.max(topH + 4, sy(C.cup.y) - 34 - (z - 1) * 32), { align: 'c', scale: 2, color: PAL.au1, outline: PAL.for0 });
+    if (nm) text(c, nm, V.W / 2, Math.max(topH + 4, msy(C.cup.y) - 34 - (z - 1) * 32 - (k - 1) * 12), { align: 'c', scale: 2, color: PAL.au1, outline: PAL.for0 });
   }
   hud(c, topH, botH);
 }
@@ -184,7 +207,7 @@ function stopped() {
 }
 
 // sx, sy: banans koordinater → skärmen (med zoomen)
-function aimInput(c, sx, sy, topH, botH, z) {
+function aimInput(c, sx, sy, topH, botH, z, k = 1) {
   const b = P.ball, Pt = pointer;
   const canAim = !b.moving && !b.sunk && !P.done && !G.modal && (G.t - P.t0) > 0.3;
   if (canAim && Pt.down && !P.aim && !P.blockAim) {
@@ -205,7 +228,7 @@ function aimInput(c, sx, sy, topH, botH, z) {
     const a = P.aim.angle, pw = P.aim.power, r0 = (z - 1) * 3, L0 = 8 + r0 + pw * 64;
     for (let d = 6 + r0; d < L0; d += 4) { const x = sx(b.x) + Math.cos(a) * d, y = sy(b.y) + Math.sin(a) * d; rect(c, x - 1, y - 1, 2, 2, PAL.for0); rect(c, x - 0.5, y - 0.5, 1, 1, pw > 0.85 ? PAL.au1 : PAL.cr0); }
     // fingret
-    const fx = Pt.x, fy = Pt.y;
+    const fx = Pt.x / k, fy = Pt.y / k;
     rect(c, fx - 1, fy - 1, 3, 3, 'rgba(233,240,208,0.5)');
     // Siktkvisten: var bollen studsar första gången
     if (P.club === 'kvist' && pw > 0.05) {

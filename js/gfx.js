@@ -34,6 +34,21 @@ export const shade = (a, k) => mixc(a, k < 1 ? '#000000' : '#ffffff', k < 1 ? 1 
 export const cv = typeof document !== 'undefined' ? document.getElementById('game') : null;
 export const ctx = cv ? cv.getContext('2d') : null;
 export const V = { W: 216, H: 400, S: 5, top: 0, bot: 0, cx: 0, cw: 216 };
+// banans egen duk under gränssnittet (zoom i steg, se play.js): en bildpunkt = Sw skärmpixlar, så pixlarna blir jämna
+export const wcv = typeof document !== 'undefined' ? document.getElementById('world') : null;
+export const wctx = wcv ? wcv.getContext('2d', { alpha: false }) : null;
+export function worldCanvas(Sw) {
+  if (!wcv) return null;
+  if (!Sw) { if (wcv.style.display !== 'none') wcv.style.display = 'none'; return null; }
+  const dpr = window.devicePixelRatio || 1, w = Math.ceil(V.W * V.S / Sw), h = Math.ceil(V.H * V.S / Sw);
+  if (wcv.width !== w || wcv.height !== h || wcv.dataset.sw !== String(Sw)) {
+    wcv.width = w; wcv.height = h; wcv.dataset.sw = String(Sw);
+    wcv.style.width = (w * Sw / dpr) + 'px'; wcv.style.height = (h * Sw / dpr) + 'px';
+    wctx.imageSmoothingEnabled = false;
+  }
+  if (wcv.style.display !== 'block') wcv.style.display = 'block';
+  return { c: wctx, W: w, H: h };
+}
 
 let probe = null;
 function insets() {

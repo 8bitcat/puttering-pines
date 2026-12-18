@@ -10,10 +10,12 @@
 <style>
   html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #1b2a1f; }
   body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas#world { display: none; position: fixed; left: 0; top: 0; pointer-events: none; image-rendering: pixelated; image-rendering: crisp-edges; }
   canvas#game { display: block; position: fixed; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
 </style>
 </head>
 <body>
+<canvas id="world"></canvas>
 <canvas id="game"></canvas>
 <script src="js/stats8.js"></script>
 <script src="js/flerspel8.js"></script>
