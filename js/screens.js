@@ -99,18 +99,25 @@ export function drawHome(c, dt) {
 }
 
 // ---------- guiden (steg 3–5 på startskärmen; 1–2 är på första hålet) ----------
+// Varje steg pekar på en riktig knapp och går vidare först när spelaren trycker på just den (grundregel 1c):
+// trycket gör det knappen alltid gör (spelar hålet, öppnar kartan …) och guiden fortsätter när man är tillbaka.
 const GUIDE = {
-  3: { a: 'play', t: ['Sink the ball in few strokes: 1 to 3 stars, and stars give pinecones.', 'Sänk bollen på få slag: 1 till 3 stjärnor, och stjärnorna ger kottar.'] },
-  4: { a: 'map', t: ['Pinecones repair the next part of the park: the bridge, the mine, the ruins.', 'Kottarna lagar nästa del av parken: bron, gruvan, ruinen.'] },
-  5: { a: 'daily', t: ['Today\'s hole is the same for everyone. Race your friends\' ghost balls!', 'Dagens hål är samma för alla. Tävla mot vännernas spökbollar!'] },
-  6: { a: 'gift', t: ['Come back every day for a gift. Day 7 brings a new ball.', 'Kom tillbaka varje dag för en gåva. Dag 7 ger en ny boll.'] },
+  3: { a: 'play', t: ['Sink the ball in few strokes: 1 to 3 stars, and stars give pinecones.', 'Sänk bollen på få slag: 1 till 3 stjärnor, och stjärnorna ger kottar.'], k: ['Tap Play', 'Tryck på Spela'],
+    go: () => { const nh = nextHole(); if (nh) playHole(nh); else G.go('map'); } },
+  4: { a: 'map', t: ['Pinecones repair the next part of the park: the bridge, the mine, the ruins.', 'Kottarna lagar nästa del av parken: bron, gruvan, ruinen.'], k: ['Tap the map', 'Tryck på kartan'],
+    go: () => G.go('map') },
+  5: { a: 'daily', t: ['Today\'s hole is the same for everyone. Race your friends\' ghost balls!', 'Dagens hål är samma för alla. Tävla mot vännernas spökbollar!'], k: ['Tap Today\'s hole', 'Tryck på Dagens hål'],
+    go: () => { if (S.daily[today()]) G.show('daily'); else playDaily(); } },
+  6: { a: 'gift', t: ['Come back every day for a gift. Day 7 brings a new ball.', 'Kom tillbaka varje dag för en gåva. Dag 7 ger en ny boll.'], k: ['Tap the gift', 'Tryck på gåvan'],
+    go: () => G.show('gift') },
 };
 function guideHome(c) {
   const g = GUIDE[G.guide];
   if (!g || G.modal) return;
   const a = G.anchor?.[g.a];
+  if (!a) { G.guideNext(G.guide + 1); return; }
   // mörkt runt omkring, knappen själv syns med en blinkande ram
-  const dim = 'rgba(8,16,10,0.55)';
+  const dim = 'rgba(8,16,10,0.68)';
   if (a) {
     const x0 = a.x - 4, y0 = a.y - 4, x1 = a.x + a.w + 4, y1 = a.y + a.h + 4;
     rect(c, 0, 0, V.W, y0, dim); rect(c, 0, y1, V.W, V.H - y1, dim); rect(c, 0, y0, x0, y1 - y0, dim); rect(c, x1, y0, V.W - x1, y1 - y0, dim);
@@ -122,10 +129,15 @@ function guideHome(c) {
   drawMossGuide(c, tx + 12, ty + 25, G.t);
   para(c, L(g.t), tx + 24, ty + 6, tw - 30, { color: PAL.for1 });
   text(c, `${G.guide - 2}/4`, tx + 8, ty + 50, { color: PAL.pa4 });
-  button(c, tx + tw - 64, ty + 44, 58, 18, G.guide >= 6 ? L(['Let\'s go!', 'Nu kör vi!']) : L(['Next', 'Nästa']), () => G.guideNext(G.guide + 1), { kind: 'gold' });
-  button(c, tx + tw - 124, ty + 44, 56, 18, L(['Skip', 'Hoppa över']), () => G.guideSkip(), { kind: 'cream' });
-  if (a) { const ax = Math.round(a.x + a.w / 2), above = ty < a.y; for (let i = 0; i < 6; i++) rect(c, ax - (above ? 5 - i : i), above ? ty + 66 + i : ty - 6 + i, 1 + 2 * (above ? 5 - i : i), 1, PAL.cr1); }
+  // vad spelaren ska göra, i stället för en «Nästa»-knapp
+  text(c, L(g.k), tx + 26, ty + 50, { color: Math.floor(G.t * 2) % 2 ? PAL.rd2 : PAL.wd3 });
+  button(c, tx + tw - 62, ty + 44, 56, 18, L(['Skip', 'Hoppa över']), () => G.guideSkip(), { kind: 'cream' });
+  // pilen mot knappen guppar
+  const ax = Math.round(a.x + a.w / 2), above = ty < a.y, bob = Math.round(Math.sin(G.t * 6) * 1.5);
+  for (let i = 0; i < 6; i++) rect(c, ax - (above ? 5 - i : i), (above ? ty + 66 + i : ty - 6 + i) + bob, 1 + 2 * (above ? 5 - i : i), 1, PAL.cr1);
   hit(0, 0, V.W, V.H, null, { quiet: true });
+  // bara den utpekade knappen går att trycka på (sist anmäld får trycket)
+  hit(a.x - 4, a.y - 4, a.w + 8, a.h + 8, () => { const step = G.guide; G.guideNext(step + 1); g.go(); });
 }
 
 // ---------- parkkartan ----------

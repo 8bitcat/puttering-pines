@@ -32,8 +32,9 @@ G.invite = () => { const k = vanner.kod(); if (!k) { say1(L(['No connection to t
 
 // ---------- guiden: 1 = första hålet (dra och släpp), 3–6 = startskärmen (hål, parken, dagens hål, gåvan) ----------
 G.guide = 0;
-G.guideNext = (n) => { G.guide = n; if (n > 6) { G.guide = 0; S.seen.guide = 1; persist(); G.st8('intro_klar'); } };
-G.guideSkip = () => { G.guide = 0; S.seen.guide = 1; persist(); G.st8('intro_hoppad'); };
+// steget sparas, så att guiden fortsätter på startskärmen om appen stängs mitt i (och inte börjar om på hål 1)
+G.guideNext = (n) => { G.guide = n; S.seen.guideStep = n; if (n > 6) { G.guide = 0; S.seen.guide = 1; G.st8('intro_klar'); } else G.st8('intro_steg_' + n); persist(); };
+G.guideSkip = () => { G.st8('intro_hoppad'); G.st8('intro_hoppad_' + G.guide); G.guide = 0; S.seen.guide = 1; persist(); };
 G.guideRestart = () => { G.guide = 1; playHole(HOLES[0]); };
 
 // ---------- ett hål i parken är klart ----------
@@ -95,7 +96,8 @@ function boot() {
   startNotify((djup) => { if (G.screen !== 'play') { if (S.daily[today()]) G.show('daily'); else playDaily(); } });
   ambience('amb_skog');
   // första starten går rakt in i första hålet med guiden (ingen inloggning, inga frågor)
-  if (isNew || !S.seen.guide) { if (!S.seen.guide) G.guide = 1; persist(); playHole(HOLES[0]); }
+  if (!isNew && !S.seen.guide && (S.seen.guideStep || 0) >= 3) G.guide = S.seen.guideStep;   // fortsätt guiden på startskärmen
+  else if (isNew || !S.seen.guide) { if (!S.seen.guide) G.guide = 1; persist(); playHole(HOLES[0]); }
   else {
     if (giftReady()) G.show('gift');
     if (bagOffer() && !S.seen['vaska_' + Math.floor(S.bagUntil / 1e6)]) { S.seen['vaska_' + Math.floor(S.bagUntil / 1e6)] = 1; persist(); G.show('shop', { mark: 'vaska', pitch: L(['A starter offer from the ranger, for 72 hours.', 'Ett starterbjudande från banvakten, i 72 timmar.']) }); }
