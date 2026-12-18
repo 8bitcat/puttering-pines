@@ -59,9 +59,11 @@ export function drawHome(c, dt) {
   const ix = x + 10, iw = w - 20;
   // nästa mål
   const goal = nextGoal(), sn = streakNow();
-  icon(c, 'flame', ix - 2, py + 4); text(c, String(sn), ix + 15, py + 9, { color: sn ? PAL.au1 : PAL.cr4 });
+  // flamman: dagar i rad med dagens hål (står i klartext, en ny spelare förstår inte en ensam siffra)
+  const stxt = L([sn === 1 ? '{0} day in a row' : '{0} days in a row', sn === 1 ? '{0} dag i rad' : '{0} dagar i rad'], sn);
+  icon(c, 'flame', ix - 2, py + 4); text(c, stxt, ix + 15, py + 9, { color: sn ? PAL.au1 : PAL.cr4 });
   icon(c, 'kotte', ix + iw - 50, py + 4); text(c, String(S.cones), ix + iw - 32, py + 9, { color: PAL.au0 });
-  if (streakAtRisk() && !S.daily[today()]) text(c, L(['streak at risk!', 'sviten i fara!']), ix + 28, py + 9, { color: PAL.rd0 });
+  if (streakAtRisk() && !S.daily[today()]) text(c, L(['at risk!', 'i fara!']), ix + 19 + textW(stxt), py + 9, { color: PAL.rd0 });
   let gtxt = '', gf = 0;
   if (goal.kind === 'repair') { gtxt = L(['Repair {0}: {1}/{2}', 'Laga {0}: {1}/{2}'], L(AREAS[goal.area].name), Math.min(S.cones, goal.cost), goal.cost); gf = S.cones / goal.cost; }
   else if (goal.kind === 'finish') { gtxt = L(['Finish {0}: {1} holes left', 'Klara {0}: {1} hål kvar'], L(AREAS[goal.area].name), goal.left); gf = doneIn(goal.area) / holesIn(goal.area).length; }
@@ -84,7 +86,14 @@ export function drawHome(c, dt) {
   y += 13;
   const btns = [['gift', () => G.show('gift'), giftReady(), 'gift'], ['map', () => G.go('map'), false, 'map'], ['shop', () => G.show('shop'), bagOffer(), 'shop'], ['trophy', () => G.show('cup'), false, 'cup'], ['friends', () => G.show('friends'), false, 'friends'], ['settings', () => G.show('settings'), false, 'settings']];
   const gap = Math.floor((iw - btns.length * 26) / (btns.length - 1));
-  btns.forEach(([ic, fn, dt2, k], i) => { iconButton(c, ix + i * (26 + gap), y, ic, fn, { size: 26, dot: dt2 }); anchor(k, ix + i * (26 + gap), y, 26, 26); });
+  const names = { gift: ['Gift', 'Gåva'], map: ['Map', 'Karta'], shop: ['Shop', 'Butik'], cup: ['Cup', 'Tävling'], friends: ['Friends', 'Vänner'], settings: ['Menu', 'Meny'] };
+  btns.forEach(([ic, fn, dt2, k], i) => {
+    const bx = ix + i * (26 + gap);
+    iconButton(c, bx, y, ic, fn, { size: 26, dot: dt2 }); anchor(k, bx, y, 26, 26);
+    // texten under ikonen hör till knappen (trycket på texten räknas också)
+    text(c, L(names[k]), bx + 13, y + 29, { align: 'c', color: PAL.cr2 });
+    hit(bx - 2, y + 28, 30, 10, fn);
+  });
   // väskan: startpaketet med nedräkning
   if (bagOffer() && !G.modal) {
     const left = Math.max(0, S.bagUntil - Date.now()), hh = Math.floor(left / 3600e3), mm = Math.floor(left / 60e3) % 60;
