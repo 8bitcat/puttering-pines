@@ -75,6 +75,7 @@ export function drawHome(c, dt) {
   let y = py + 46;
   // huvudknappen: nästa hål; när allt är spelat «Laga …» om kottarna räcker, annars det hål som ger flest nya stjärnor
   const nh = nextHole(), canFix = !nh && goal.kind === 'repair' && S.cones >= goal.cost, rh = !nh && !canFix ? replayHole() : null;
+  if (goal.kind === 'repair' && S.cones >= goal.cost && !S.seen['lagakan_' + goal.area]) { S.seen['lagakan_' + goal.area] = 1; persist(); G.st8('laga_kan'); G.st8('laga_kan_' + goal.area); }
   const main = nh ? { t: L(['Play', 'Spela']), ic: 'play', go: () => playHole(nh), sub: `${L(AREAS[nh.area].name)} · ${L(['hole {0}', 'hål {0}'], nh.n)} · ${L(nh.name)}` }
     : canFix ? { t: L(['Repair {0} · {1}', 'Laga {0} · {1}'], L(AREAS[goal.area].name), goal.cost), ic: 'hammer', go: () => { G.go('map'); doRepair(goal.area); }, sub: L(['Nine new holes and a gift from the moss folk', 'Nio nya hål och en gåva från mossfolket']) }
     : rh ? { t: L(['Replay', 'Spela om']), ic: 'play', go: () => playHole(rh), sub: `${L(rh.name)} · ${'★'.repeat(S.holes[rh.id]?.stars || 0)}${'☆'.repeat(3 - (S.holes[rh.id]?.stars || 0))} · ${L(['more pinecones', 'fler kottar'])}` }
@@ -108,7 +109,7 @@ export function drawHome(c, dt) {
     icon(c, 'shop', bx + 3, by2 + 5);
     text(c, L(['Ranger\'s Bag', 'Banvaktens väska']), bx + 21, by2 + 4, { color: PAL.wd3 });
     text(c, L(['{0} h {1} min left', '{0} h {1} min kvar'], hh, mm), bx + 21, by2 + 14, { color: PAL.rd2 });
-    hit(bx, by2, bw, 26, () => G.show('shop', { mark: 'vaska' }));
+    hit(bx, by2, bw, 26, () => G.show('shop', { from: 'skylt', mark: 'vaska' }));
   }
   guideHome(c);
 }
@@ -231,7 +232,7 @@ export function drawMap(c) {
 function doRepair(a) {
   const A = AREAS[a];
   if (S.cones < A.cost) {
-    if (S.days.length >= 2) G.show('shop', { mark: 'kottpase', pitch: L(['Only {0} pinecones left to repair {1}!', 'Bara {0} kottar kvar för att laga {1}!'], A.cost - S.cones, L(A.name)) });
+    if (S.days.length >= 2) G.show('shop', { from: 'laga', mark: 'kottpase', pitch: L(['Only {0} pinecones left to repair {1}!', 'Bara {0} kottar kvar för att laga {1}!'], A.cost - S.cones, L(A.name)) });
     else say1(L(['Earn pinecones by sinking balls in few strokes.', 'Tjäna kottar genom att sänka bollen på få slag.']));
     return;
   }
@@ -324,7 +325,7 @@ M.result = (c, d) => {
     if (passTip) {
       const px = x0 + 26 + textW(`+${d.cones}`, 2);
       text(c, L(['(+{0} with the Season Pass)', '(+{0} med Säsongskortet)'], d.cones * 2), px, y + 6, { color: PAL.rd2 });
-      hit(px - 2, y - 4, tw - (px - x0) + 4, 22, () => { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; G.st8('kop_tips_sasong'); });
+      hit(px - 2, y - 4, tw - (px - x0) + 4, 22, () => { G.modal = 'shop'; G.mdata = { from: 'resultat', mark: 'sasong' }; G.st8('kop_tips_sasong'); });
     }
     y += 20;
     if (goalTxt) { text(c, goalTxt, cx, y, { align: 'c', color: canFix ? PAL.gr0 : PAL.wd3 }); y += 12; }
@@ -398,6 +399,8 @@ M.shop = (c, d) => {
   if (d.pitch) { y += para(c, d.pitch, r.x + 2, y, r.w - 4, { color: PAL.rd2, align: 'c' }) * LINE + 4; }
   // erbjudandet först så länge det gäller; köpknapparna 26 bildpunkter höga (44 pt på en iPhone)
   const offer = bagOffer() && !owns('vaska'), order = offer ? ['vaska', ...ORDER.filter((k) => k !== 'vaska')] : ORDER;
+  // mätning: att butiken öppnades, varifrån (märket/pitch säger varifrån) och om erbjudandet syntes
+  if (!d.logged) { d.logged = true; G.st8('butik_oppnad'); G.st8('butik_fran_' + (d.from || (d.mark ? d.mark : 'ikon'))); if (offer) G.st8('erbjudande_visat'); }
   for (const k of order) {
     const p = PRODUCTS[k], big = k === 'sasong', h = big ? 78 : 64, own = p.once && owns(k), mark = d.mark === k;
     panel(c, r.x, y, r.w, h, big ? 'plank' : 'birch');
@@ -436,7 +439,7 @@ M.bod = (c, d) => {
     const sub = own ? (sel ? L(['Selected', 'Vald']) : L(['Tap to use', 'Tryck för att välja'])) : info.cost ? L(['{0} pinecones', '{0} kottar'], info.cost) : info.season ? L(['Season Pass', 'Säsongskortet']) : info.streak ? L(['Daily gift, day 7', 'Dagens gåva, dag 7']) : info.area ? L(['Repair {0}', 'Laga {0}'], L(AREAS[info.area].name)) : '';
     text(c, sub, r.x + 30, yy + 16, { color: sel ? PAL.cr1 : PAL.for1 });
     if (tab === 'clubs' && !own) para(c, '', 0, 0, 1);
-    if (sel) icon(c, 'check', r.x + r.w - 24, yy + 6); else if (!own && info.cost) button(c, r.x + r.w - 58, yy + 6, 50, 16, String(info.cost), () => { if (buyItem(k, info.cost)) { play('kop'); choose(tab, k); G.st8('bod_kop'); } else if (S.days.length >= 2) { play('fel'); G.modal = 'shop'; G.mdata = { mark: 'kottpase', pitch: L(['{0} more pinecones for {1}.', '{0} kottar till för {1}.'], info.cost - S.cones, L(info.name)) }; G.st8('butik_fran_bod'); } else { play('fel'); say1(L(['Not enough pinecones yet. Sink balls in few strokes to earn more.', 'Inte tillräckligt med kottar än. Sänk bollen på få slag för fler.'])); } }, { kind: S.cones >= info.cost ? 'gold' : 'dark' });
+    if (sel) icon(c, 'check', r.x + r.w - 24, yy + 6); else if (!own && info.cost) button(c, r.x + r.w - 58, yy + 6, 50, 16, String(info.cost), () => { if (buyItem(k, info.cost)) { play('kop'); choose(tab, k); G.st8('bod_kop'); } else if (S.days.length >= 2) { play('fel'); G.modal = 'shop'; G.mdata = { from: 'bod', mark: 'kottpase', pitch: L(['{0} more pinecones for {1}.', '{0} kottar till för {1}.'], info.cost - S.cones, L(info.name)) }; G.st8('butik_fran_bod'); } else { play('fel'); say1(L(['Not enough pinecones yet. Sink balls in few strokes to earn more.', 'Inte tillräckligt med kottar än. Sänk bollen på få slag för fler.'])); } }, { kind: S.cones >= info.cost ? 'gold' : 'dark' });
     else if (!own) icon(c, 'lock', r.x + r.w - 24, yy + 6);
     hit(r.x, yy, r.w - 60, rowH - 3, () => { if (own) { choose(tab, k); play('upplast', 0.5); } else if (info.season) { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; } });
   });
@@ -589,7 +592,7 @@ M.cup = (c) => {
   const d = cup.data;
   if (d?.slut) { const left = Math.max(0, d.slut - Date.now()), dd = Math.floor(left / 864e5), hh = Math.floor(left / 3600e3) % 24; text(c, L(['Ends in {0} d {1} h', 'Slutar om {0} d {1} h'], dd, hh), r.x + r.w / 2, y, { align: 'c', color: PAL.rd2 }); y += 12; }
   // Säsongskortet erbjuds här efter den första veckoturneringen
-  if (Object.keys(S.cupSeen).length && !season()) { button(c, r.x, y, r.w, 26, L(PTEXT.sasong.name) + ' · ' + priceText('sasong'), () => { G.modal = 'shop'; G.mdata = { mark: 'sasong', pitch: L(['Play every old daily hole to practise for the cup.', 'Spela alla gamla dagens hål och öva inför turneringen.']) }; }, { kind: 'gold', icon: 'calendar' }); y += 30; }
+  if (Object.keys(S.cupSeen).length && !season()) { button(c, r.x, y, r.w, 26, L(PTEXT.sasong.name) + ' · ' + priceText('sasong'), () => { G.modal = 'shop'; G.mdata = { from: 'turnering', mark: 'sasong', pitch: L(['Play every old daily hole to practise for the cup.', 'Spela alla gamla dagens hål och öva inför turneringen.']) }; }, { kind: 'gold', icon: 'calendar' }); y += 30; }
   const rows = d?.rader || [];
   if (!rows.length) { para(c, cup.busy ? L(['Fetching the league …', 'Hämtar ligan …']) : d === null && !cup.busy ? L(['No connection to the league right now.', 'Ingen kontakt med ligan just nu.']) : L(['Play today\'s hole to join this week\'s league!', 'Spela dagens hål för att gå med i veckans liga!']), r.x + 4, y + 10, r.w - 8, { color: PAL.wd3, align: 'c' }); if (!S.daily[today()]) button(c, r.x + 30, y + 44, r.w - 60, 26, L(['Today\'s hole', 'Dagens hål']), () => { G.close(); playDaily(); }, { kind: 'gold', icon: 'sun' }); return; }
   // din plats först, och hur många poäng som fattas till pallen

@@ -38,6 +38,16 @@ G.guideNext = (n) => { G.guide = n; S.seen.guideStep = n; if (n > 6) { G.guide =
 G.guideSkip = () => { G.st8('intro_hoppad'); G.st8('intro_hoppad_' + G.guide); G.guide = 0; S.seen.guide = 1; persist(); };
 G.guideRestart = () => { G.guide = 1; playHole(HOLES[0]); };
 
+// väskan visas efter en bra runda (birdie, hole in one eller en klar del), en gång per erbjudande, inte vid start
+G.bagAfterGood = (why) => {
+  if (!bagOffer() || owns('vaska')) return false;
+  const key = 'vaska_' + Math.floor(S.bagUntil / 1e6);
+  if (S.seen[key]) return false;
+  S.seen[key] = 1; persist();
+  G.show('shop', { from: 'bra_runda', mark: 'vaska', pitch: why === 'del' ? L(['Well done! The ranger has a starter offer for you, for 72 hours.', 'Bra jobbat! Banvakten har ett starterbjudande till dig, i 72 timmar.']) : L(['Nice putt! The ranger has a starter offer for you, for 72 hours.', 'Snyggt slag! Banvakten har ett starterbjudande till dig, i 72 timmar.']) });
+  return true;
+};
+
 // ---------- ett hål i parken är klart ----------
 G.onHoleDone = (r) => {
   const h = r.hole, first = !Object.keys(S.holes).length;
@@ -54,9 +64,10 @@ G.onHoleDone = (r) => {
   if (res.first && h.n === 3 && h.area === 'meadow') G.st8('hal3_klar');
   if (res.first && h.n === 9) G.st8('del_' + h.area + '_klar');
   if (areaDone) play('trofe');
+  const bag = !first && !r.picked && (areaDone || r.strokes < r.par) && G.bagAfterGood(areaDone ? 'del' : 'slag');   // högst en ruta efter resultatet
   if (first && canAsk()) G.show('notis');
-  else if (!first && !r.picked && r.strokes < r.par) happyMoment(r.strokes === 1 ? 'hio' : 'birdie', S.days.length);
-  if (areaDone) { const g = nextGoal(); if (g.kind === 'repair' && S.cones < g.cost && S.days.length >= 2 && !owns('vaska')) G.show('shop', { mark: bagOffer() ? 'vaska' : 'kottpase', pitch: L(['{0} more pinecones to repair {1}.', '{0} kottar till för att laga {1}.'], g.cost - S.cones, L(AREAS[g.area].name)) }); }
+  else if (!bag && !first && !r.picked && r.strokes < r.par) happyMoment(r.strokes === 1 ? 'hio' : 'birdie', S.days.length);
+  if (!bag && areaDone) { const g = nextGoal(); if (g.kind === 'repair' && S.cones < g.cost && S.days.length >= 2 && !owns('vaska')) G.show('shop', { from: 'del_klar', mark: bagOffer() ? 'vaska' : 'kottpase', pitch: L(['{0} more pinecones to repair {1}.', '{0} kottar till för att laga {1}.'], g.cost - S.cones, L(AREAS[g.area].name)) }); }
 };
 
 // ---------- dagens hål är klart ----------
@@ -79,7 +90,7 @@ G.onDailyDone = (r) => {
   if (streak?.milestone) { play('streak'); G.show('reward', { icon: 'flame', title: L(['{0} days in a row!', '{0} dagar i rad!'], streak.milestone), body: L(['The moss folk are cheering for you. Keep it going!', 'Mossfolket jublar för dig. Fortsätt så!']) }); G.st8('svit_' + streak.milestone); }
   if (first && isToday) G.st8('dagens_klar');
   if (canAsk()) G.show('notis');
-  else if (first && !r.picked && r.strokes < r.par) happyMoment('dagens', S.days.length);
+  else if (first && !r.picked && r.strokes < r.par && !G.bagAfterGood('slag')) happyMoment('dagens', S.days.length);
 };
 
 // ---------- start ----------
@@ -101,7 +112,7 @@ function boot() {
   else if (isNew || !S.seen.guide) { if (!S.seen.guide) G.guide = 1; persist(); playHole(HOLES[0]); }
   else {
     if (giftReady()) G.show('gift');
-    if (bagOffer() && !S.seen['vaska_' + Math.floor(S.bagUntil / 1e6)]) { S.seen['vaska_' + Math.floor(S.bagUntil / 1e6)] = 1; persist(); G.show('shop', { mark: 'vaska', pitch: L(['A starter offer from the ranger, for 72 hours.', 'Ett starterbjudande från banvakten, i 72 timmar.']) }); }
+    bagOffer();   // startar erbjudandets 72 timmar från tredje speltillfället; rutan kommer efter en bra runda (G.bagAfterGood)
   }
   // djuplänk putteringpines://v/<kod> lägger till en kompis
   try {
