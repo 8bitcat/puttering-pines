@@ -9,7 +9,7 @@
 //   node app/tools/asc-app.mjs pris        gratis (basland Sverige), alla länder utom Kina
 //   node app/tools/asc-app.mjs bygge       koppla senaste VALID-bygget till versionen
 //   node app/tools/asc-app.mjs inskick     bara läsning: inskicken till App Review
-//   node app/tools/asc-app.mjs skicka      Add for Review – körs BARA när Carl sagt till
+//   node app/tools/asc-app.mjs skicka      Add for Review (utan att fråga, regeln 13 dec) + köp och händelser som väntar
 //   --bundle <id>   annan app – bara för koll
 // App Privacy är redan satt (stats-server/tools/privacy-statistik.rb io.eightbitcat.putteringpines lagg-till).
 import fs from 'fs';
@@ -299,6 +299,14 @@ async function skicka() {
     if (iInskick.has(iv.id)) { console.log(`✓ köp redan i inskicket: ${iap.attributes.productId}`); continue; }
     try { await call('POST', '/v1/reviewSubmissionItems', { data: { type: 'reviewSubmissionItems', relationships: { reviewSubmission: rel('reviewSubmissions', rs.id), inAppPurchaseVersion: rel('inAppPurchaseVersions', iv.id) } } }); console.log(`✓ köp med i inskicket: ${iap.attributes.productId}`); }
     catch (e) { throw new Error(`köpet ${iap.attributes.productId} kunde inte läggas i inskicket – skickar INTE: ${e.message.replace(/\s+/g, ' ').slice(0, 400)}`); }
+  }
+  // 3b. händelser i App Store (app/tools/asc-event.mjs) som inte är inskickade följer med i samma inskick (p5, 19 dec)
+  const iInskickEv = new Set(items.map((i) => i.relationships?.appEvent?.data?.id).filter(Boolean));
+  for (const ev of await alla(`/v1/apps/${app.id}/appEvents?limit=50`)) {
+    if (ev.attributes.eventState !== 'DRAFT' && ev.attributes.eventState !== 'REJECTED') continue;
+    if (iInskickEv.has(ev.id)) { console.log(`✓ händelse redan i inskicket: ${ev.attributes.referenceName}`); continue; }
+    try { await call('POST', '/v1/reviewSubmissionItems', { data: { type: 'reviewSubmissionItems', relationships: { reviewSubmission: rel('reviewSubmissions', rs.id), appEvent: rel('appEvents', ev.id) } } }); console.log(`✓ händelse med i inskicket: ${ev.attributes.referenceName}`); }
+    catch (e) { console.log(`- händelsen ${ev.attributes.referenceName} kunde inte läggas i inskicket (skickas för sig med asc-event.mjs skicka): ${e.message.replace(/\s+/g, ' ').slice(0, 300)}`); }
   }
   // 4. skicka
   await call('PATCH', `/v1/reviewSubmissions/${rs.id}`, { data: { type: 'reviewSubmissions', id: rs.id, attributes: { submitted: true } } });
