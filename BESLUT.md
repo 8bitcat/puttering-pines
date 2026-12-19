@@ -54,3 +54,4 @@
   - p4: väskan kommer efter en birdie, HIO eller klar del (inte vid start) och ersätter då betygsfrågan.
   - Prov: prov-kop.mjs 8/8, prov-guide 10/10, prov-zoom grön, shot.mjs en utan konsolfel, offline hang 494 ms.
   - tools/kop-prov.mjs hör till ett annat spel (window.__qm) och är inte rört.
+- 2026-12-19 OTA 1.0.6 (s4 Vinterparken): dagens hål 24 dec–6 jan i snö. Banan färgas om i fasta ramper, sanden är hal is (friktion 35), och det finns snölyktor och snöfall. bot --dagens 20 visar att par stämmer. Pages och sha256 stämmer.
