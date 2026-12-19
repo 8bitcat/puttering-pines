@@ -1,26 +1,26 @@
-# Puttering Pines – App Store-texter (svenska)
+# Pine Putt (Puttering Pines) – App Store-texter (svenska)
 
 Läses av `node app/tools/asc-app.mjs info|version` (kodblocken under de feta rubrikerna). Notes till App Review står
 bara i appstore-en.md.
 
 **Name**
 ```
-Puttering Pines
+Pine Putt: Mini Golf Game
 ```
 
 **Subtitle**
 ```
-Mysig minigolf i skogen
+Mysig minigolf i pixelskogen
 ```
 
 **Promotional Text**
 ```
-Ett nytt hål växer fram i skogen varje dag, samma för alla. Tävla mot vännernas spökbollar, klättra i veckoturneringen och hjälp mossfolket att laga den gamla parken.
+Vinterparken till 6 januari: dagens hål ligger i snö med hal is och snölyktor. Ett nytt hål varje dag, samma för alla. Tävla mot vännernas spökbollar!
 ```
 
 **Description**
 ```
-Puttering Pines är ett mysigt minigolfspel i pixelgrafik, i en gammal skogspark. Du är den nya banvakten, och mossfolket behöver din hjälp att väcka parken till liv igen, ett slag i taget.
+Pine Putt är ett mysigt minigolfspel i pixelgrafik, i en gammal skogspark. Du är den nya banvakten, och mossfolket behöver din hjälp att väcka parken till liv igen, ett slag i taget.
 
 DRA, SIKTA, SLÅ
 Sätt fingret på banan, dra bakåt och släpp. Bollen rullar med riktig fysik: den studsar mot stockar och stenar, bromsar i sanden, följer backarna och sjunker ner med ett härligt plopp. Varje hål ryms på en skärm och tar ungefär en minut.
@@ -47,17 +47,17 @@ Gjort av 8bitcat.
 
 **What's New**
 ```
-Skogen har fått en ny dräkt!
-• Ny grafik: banor, granskog, mossfolket och menyer är ritade på nytt med mer djup och detalj.
-• Små hål visas större, så att det är lättare att sikta.
-• Ny musik och nya ljud i skogen.
-• Bjud in en vän: inbjudan och ditt resultat delas nu med länken till spelet i App Store.
-• «Fler spel» visar alltid våra senaste spel.
+Pine Putt har fått ett nytt namn och en vinterdräkt!
+• Vinterparken: från 24 december till 6 januari ligger dagens hål i snö med hal is och snölyktor.
+• Större hål: varje bana fyller nu skärmen, så att bollen och hindren syns tydligt.
+• Guiden låter dig trycka på de riktiga knapparna, och startskärmen har text under varje ikon.
+• Nya animationer: banvakten svingar, bollen sjunker ner i hålet, plaskar i bäcken och mossfolket bär in den.
+• Större knappar överallt, en kraftbåge runt bollen och en tydligare butik.
 ```
 
 **Keywords**
 ```
-minigolf,golf,putt,putta,bana,pixel,mysig,skog,dagens,spöke,vänner,avkopplande,sport,familj
+golf,putt,putta,bangolf,bana,pixel,mysig,skog,dagens,spöke,vänner,avkopplande,sport,familj,vinter
 ```
 
 **Copyright**
