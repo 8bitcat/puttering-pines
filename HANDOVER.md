@@ -1,9 +1,21 @@
-# Puttering Pines: överlämning (2026-12-16 kl. 08.15)
+# Puttering Pines / Pine Putt: överlämning (2026-12-19 kl. 02.20)
 
-## Läget nu
-- 1.1 (bygge 2) är godkänd och ute i App Store (READY_FOR_SALE, koll 15 dec 17:10).
-- 1.0 finns i App Store, och självuppdateringen (OTA) 1.0.3 är ute (16 dec: ljudet spelas nu på iPhone).
-- Inget arbete pågår.
+## Läget nu (2026-12-19 02:20)
+- **1.2 (bygge 3) väntar på App Review** (inskick baa627bc, AFTER_APPROVAL) tillsammans med händelsen «Vinterparken 2026»
+  (6849386488, 24 dec–6 jan). Appen heter då «Pine Putt: Mini Golf Game». Kolla med `node app/tools/asc-app.mjs koll`
+  och `node app/tools/asc-event.mjs lage`. TestFlight: bygge 3 IN_BETA_TESTING, Carl INSTALLED.
+- Självuppdateringen 1.0.7 är ute (utmaningarna). Före den: 1.0.4–1.0.6 (guiden, zoom, animationer, Vinterparken).
+- Apprapporten (tornet, /rapport/puttering-pines/): 27 av 34 förslag klara. p7 hoppas över.
+- **Kvar, i ordning efter effekt per dag:**
+  - s5: spökbollar på parkens hål (servern).
+  - s2: flera spelare på samma telefon.
+  - s1: Ruinen.
+  - s6: mossfolkets by.
+  - s7: Dimkärret och Grantoppen.
+  - s8: hålbyggaren.
+  - p6: Lyktbollarna, nytt köp för $1.99. Kräver nästa bygge, eftersom köpet måste finnas i binären.
+- Likhetskollen (`mobilfabriken/ios-linux/likhetskoll.py`) ligger på högst 9 %. Kopiera aldrig in figurmotorn
+  (js/core/people) igen. Den gav 59 %.
 
 ## Klart
 - **App Store 1.0** (bygge 1): godkänd 14 dec och READY_FOR_SALE.
