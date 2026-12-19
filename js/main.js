@@ -111,6 +111,23 @@ function boot() {
 }
 boot();
 
+// övergången mellan startskärmen, kartan och hålen: skärmen tonas fram ur skogens mörker medan löv blåser förbi (0,35 s)
+let lastScreen = null, transT = -9;
+const LEAF = ['#5f9a3a', '#8bbf4a', '#d8a63a', '#b8682a'];
+function drawTrans(c) {
+  if (G.screen !== lastScreen) { if (lastScreen !== null) transT = G.t; lastScreen = G.screen; }
+  const k = (G.t - transT) / 0.35;
+  if (k >= 1 || k < 0) return;
+  c.save(); c.globalAlpha = (1 - k) * 0.8; rect(c, 0, 0, V.W, V.H, PAL.for0); c.restore();
+  for (let i = 0; i < 9; i++) {
+    const y = (i * 53 + 17) % V.H, x = -16 + (V.W + 40) * Math.min(1, k * 1.25 - (i % 3) * 0.08) + Math.sin((k * 8 + i) * 1.7) * 4;
+    const fy = y + Math.sin(k * 10 + i) * 6, col = LEAF[i % 4];
+    const flip = Math.sin(k * 14 + i * 2) > 0;   // lövet vänder sig i vinden
+    rect(c, x - 1, fy + 2, 6, 1, 'rgba(10,18,8,0.5)');
+    rect(c, x, fy, 5, 2, col); rect(c, x + 1, fy - 1, flip ? 3 : 2, 1, col); rect(c, x + 1, fy + 2, 3, 1, col);
+    rect(c, x + 1, fy, 3, 1, flip ? '#e6d08e' : PAL.for0);
+  }
+}
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; G.t += dt;
@@ -122,6 +139,7 @@ function frame(now) {
   } else {
     if (G.screen !== 'play') worldCanvas(0);
     if (G.screen === 'play') drawPlay(ctx, dt); else if (G.screen === 'map') drawMap(ctx); else drawHome(ctx, dt);
+    drawTrans(ctx);
     if (G.modal) drawModal(ctx); else _modalClosed();
     drawFlyOn(ctx);
     drawToast(ctx);
