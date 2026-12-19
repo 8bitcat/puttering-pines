@@ -11,6 +11,7 @@ import { compile, newBall, shoot, step, DT, TILE, packShot, unpackShot, MAX_STRO
 import { bake, drawLive, spectators, playBox, railW } from './course.js';
 import { drawSpectators as drawMossFolk, drawRanger, drawMossGuide, drawMoss } from './folk.js';
 import { clubFx, CLUBS } from './data.js';
+import { winterize, drawSnow, drawLantern } from './winter.js';
 
 let P = null;   // pågående hål
 export const currentHole = () => P?.hole || null;
@@ -34,7 +35,7 @@ function worldScale(C) {
   for (let Sw = Math.min(2 * V.S - 1, Math.floor(V.S * 1.8)); Sw > V.S; Sw--) if ((bb.x1 - bb.x0) + m <= dw / Sw) return Sw;
   return 0;
 }
-const bakeAt = (C, z) => (typeof document !== 'undefined' ? bake(C, z, { w: V.W, h: V.H }) : null);
+const bakeAt = (C, z) => { if (typeof document === 'undefined') return null; const b = bake(C, z, { w: V.W, h: V.H }); if (C.hole.winter && b?.canvas) winterize(b.canvas); return b; };
 export const playing = () => !!P;
 
 // opts: { daily, ghost: { name, shots: [[a,p]...] }, onDone(result) }
@@ -220,9 +221,12 @@ export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans eg
       else { const r = Math.max(1, Math.round((1 - k) * 5 * z)); rect(c, sx(x) - (r >> 1), sy(y) - (r >> 1) + 1, r, r, (BALLS[S.ball] || BALLS.vit).a); }
     }
   }
+  // vinterparken: snölyktor vid banans hörn
+  if (C.hole.winter) { const bb = playBox(C), m = 3; for (const [x, y] of [[bb.x0 - m, bb.y0 + 14], [bb.x1 + m, bb.y0 + 14], [bb.x0 - m, bb.y1 + 2], [bb.x1 + m, bb.y1 + 2]]) drawLantern(c, sx(x), sy(y), G.t, z); }
   // gnistor, stänk och konfetti
   P.sparks = P.sparks.filter((s) => G.t - s.t < s.life);
   for (const s of P.sparks) { const k = G.t - s.t; rect(c, sx(s.x + s.vx * k), sy(s.y + s.vy * k + 60 * k * k), 2, 2, s.col); }
+  if (C.hole.winter) drawSnow(c, WW, WH, G.t);
   // siktet
   aimInput(c, sx, sy, topH, botH, z, k);
   // texterna ovanpå banan ritas på gränssnittets duk (samma pixelstorlek som resten av texten)

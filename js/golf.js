@@ -18,6 +18,7 @@ export const VMAX = 330;              // fullt slag, px/s
 export const CUP_R = 4;
 const SOLID = new Set(['#', 'R', 'L']);
 const DIAG = { A: ['t', 'l'], B: ['t', 'r'], C: ['b', 'l'], D: ['b', 'r'] };
+const ICE_FR = 35;   // vinterparkens is (sanden i dagens hål 24 dec–6 jan): bollen glider
 const FRICTION = { '.': 120, S: 120, O: 120, s: 560, '=': 135, '>': 120, '<': 120, '^': 120, v: 120, T: 120, o: 120, m: 120, '1': 120, '2': 120, '3': 120, '4': 120 };
 const SLOPE = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], v: [0, 1] };
 const SLOPE_A = 95;
@@ -38,7 +39,7 @@ export function compile(hole) {
   const map = hole.map.map((r) => r.replace(/\r/g, ''));
   const rows = map.length, cols = Math.max(...map.map((r) => r.length));
   const at = (x, y) => (y < 0 || y >= rows || x < 0 || x >= cols ? '#' : map[y][x] ?? '#');
-  const C = { hole, cols, rows, w: cols * TILE, h: rows * TILE, at, segs: [], circles: [], mouths: {}, tunnels: [], spins: [], slides: [], tee: null, cup: null, grid: null };
+  const C = { ice: !!hole.winter, hole, cols, rows, w: cols * TILE, h: rows * TILE, at, segs: [], circles: [], mouths: {}, tunnels: [], spins: [], slides: [], tee: null, cup: null, grid: null };
   const seg = (x1, y1, x2, y2, mat) => C.segs.push({ x1, y1, x2, y2, mat });
   // raka kanter: varje solid ruta (och den solida halvan av ett snett hörn) mot en öppen granne
   const edges = { h: new Map(), v: new Map() };   // h: rad-kant y → [x0..x1], v: kolumn-kant x → [y0..y1]
@@ -183,7 +184,7 @@ export function step(C, b, o = {}, ev = null) {
   // friktion (rullmotstånd) + lite luft
   let sp = Math.hypot(b.vx, b.vy);
   if (sp > 0) {
-    const f = (FRICTION[ch] ?? 120) * DT, ns = Math.max(0, sp - f) * (1 - 0.25 * DT);
+    const f = (ch === 's' && C.ice ? ICE_FR : FRICTION[ch] ?? 120) * DT, ns = Math.max(0, sp - f) * (1 - 0.25 * DT);
     b.vx *= ns / sp; b.vy *= ns / sp; sp = ns;
   }
   // flytta i småsteg så att en snabb boll inte går igenom en kant
@@ -210,7 +211,7 @@ export function step(C, b, o = {}, ev = null) {
   if (isSolid(now) || b.x < 0 || b.y < 0 || b.x > C.w || b.y > C.h) { b.x = b.safe.x; b.y = b.safe.y; b.vx *= -0.3; b.vy *= -0.3; ev?.push({ t: 'out' }); }
   else if (!isDiag(now)) { b.safe.x = b.x; b.safe.y = b.y; }
   // sand och bro (för ljudet: när bollen kommer in på dem)
-  if (now !== b.lastCh) { if (now === 's' && sp > 30) ev?.push({ t: 'sand' }); if (now === '=' && sp > 30) ev?.push({ t: 'bridge' }); b.lastCh = now; }
+  if (now !== b.lastCh) { if (now === 's' && sp > 30 && !C.ice) ev?.push({ t: 'sand' }); if (now === '=' && sp > 30) ev?.push({ t: 'bridge' }); b.lastCh = now; }
   // vatten: ett straffslag och tillbaka dit slaget gjordes
   if (now === 'w') { ev?.push({ t: 'water', x: b.x, y: b.y }); b.strokes++; b.x = b.from.x; b.y = b.from.y; b.vx = b.vy = 0; b.moving = false; ev?.push({ t: 'stop' }); return; }
   // stammarna
@@ -227,7 +228,7 @@ export function step(C, b, o = {}, ev = null) {
   if ((d < CUP_R - 0.5 && sp < 165) || (d < 2 && sp < 260)) { b.x = C.cup.x; b.y = C.cup.y; b.vx = b.vy = 0; b.moving = false; b.sunk = true; ev?.push({ t: 'cup' }); return; }
   // stilla?
   // (en backe som är svagare än friktionen kan inte sätta fart på en stilla boll: då ligger den still direkt i stället för att vänta 12 s)
-  const rolls = SLOPE[now] && SLOPE_A * (o.slope ?? 1) > (FRICTION[now] ?? 120);
+  const rolls = SLOPE[now] && SLOPE_A * (o.slope ?? 1) > (now === 's' && C.ice ? ICE_FR : FRICTION[now] ?? 120);
   if (sp < 3 && !rolls || b.shotT > 25) { b.vx = b.vy = 0; b.moving = false; ev?.push({ t: 'stop' }); }
   else if (sp < 3 && SLOPE[now] && b.shotT > 12) { b.vx = b.vy = 0; b.moving = false; ev?.push({ t: 'stop' }); }
 }

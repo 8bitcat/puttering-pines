@@ -5,6 +5,7 @@
 // Par räknas ur bitarnas svårighet (v, slag över/under medel) och kontrolleras med boten: node tools/bot.mjs --dagens 60
 // Ren JS utan DOM (körs i node).
 
+import { isWinter } from './winter.js';
 const PORT = { L: '###.......##############', C: '########........########', R: '##############.......###' };
 const P = PORT;
 const N24 = '#'.repeat(24);
@@ -239,6 +240,8 @@ const NOUN = [['Hollow', 'hålan'], ['Bend', 'kröken'], ['Glade', 'gläntan'], 
   ['Dell', 'dalen'], ['Loop', 'slingan'], ['Thicket', 'snåret'], ['Grove', 'lunden'], ['Ridge', 'åsen'], ['Stump', 'stubben'],
   ['Trail', 'leden'], ['Nook', 'vrån'], ['Tarn', 'tjärnen'], ['Ravine', 'ravinen'], ['Meadow', 'ängen'], ['Burrow', 'grytet']];
 
+const WADJ = [['Snowy', 'Snöiga'], ['Frosty', 'Frostiga'], ['Icy', 'Isiga'], ['Starry', 'Stjärnklara'], ['Wintry', 'Vintriga'], ['Glittering', 'Glittrande']];
+
 // ---------- datum ----------
 const DAY0 = Date.UTC(2026, 11, 14);
 const utc = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
@@ -300,9 +303,10 @@ export function dailyHole(dateStr) {
     for (const s of pc.slide) slide.push({ ...s, y: s.y + y });
     y += rows.length;
   }
-  const n = dayNumber(dateStr);
-  const a = ADJ[Math.floor(rnd() * ADJ.length)], w = NOUN[Math.floor(rnd() * NOUN.length)];
+  const n = dayNumber(dateStr), winter = isWinter(dateStr);
+  const a = (winter ? WADJ : ADJ)[Math.floor(rnd() * (winter ? WADJ : ADJ).length)], w = NOUN[Math.floor(rnd() * NOUN.length)];
   const hole = { id: 'd' + dateStr, area: 'daily', n, par: parFor(pieces), name: [`${a[0]} ${w[0]}`, `${a[1]} ${w[1]}`], map, pieces: pieces.map((p) => p.id) };
+  if (winter) hole.winter = true;   // vinterparken: snö, och sanden är hal is (js/winter.js, golf.js C.ice)
   if (spin.length) hole.spin = spin;
   if (slide.length) hole.slide = slide;
   return hole;

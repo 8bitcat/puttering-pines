@@ -17,6 +17,7 @@ import { dailyHole, dayNumber } from './daily.js';
 import { strToShots } from './golf.js';
 import { drawHomeScene, drawLogo, drawAreaArt } from './vista.js';
 import { drawMoss, drawMossGuide } from './folk.js';
+import { isWinter } from './winter.js';
 
 const openUrl = (u) => { try { window.open(u, '_blank'); } catch { /* ok */ } };
 function countdown() { const d = new Date(), m = new Date(d); m.setHours(24, 0, 0, 0); const s = Math.max(0, Math.floor((m - d) / 1000)); const p = (n) => String(n).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; }
@@ -89,7 +90,8 @@ export function drawHome(c, dt) {
   button(c, ix, y, iw, 26, done ? L([done.strokes === 1 ? 'Today\'s hole: {0} stroke ✓' : 'Today\'s hole: {0} strokes ✓', 'Dagens hål: {0} slag ✓'], done.strokes) : L(['Today\'s hole', 'Dagens hål']), () => { if (done) G.show('daily'); else playDaily(); }, { kind: done ? 'green' : 'wood', icon: done ? 'check' : 'sun', dot: !done });
   anchor('daily', ix, y, iw, 26);
   y += 28;
-  text(c, done ? L(['New hole in {0}', 'Nytt hål om {0}'], countdown()) : L(['No. {0} · same for everyone · race your friends', 'Nr {0} · samma för alla · tävla mot vännerna'], dayNumber(today())), x + w / 2, y, { align: 'c', color: PAL.cr2 });
+  const wint = isWinter(today());
+  text(c, done ? L(['New hole in {0}', 'Nytt hål om {0}'], countdown()) : wint ? L(['Winter park · snow and slippery ice · No. {0}', 'Vinterparken · snö och hal is · nr {0}'], dayNumber(today())) : L(['No. {0} · same for everyone · race your friends', 'Nr {0} · samma för alla · tävla mot vännerna'], dayNumber(today())), x + w / 2, y, { align: 'c', color: wint && !done ? '#c2d1df' : PAL.cr2 });
   y += 13;
   const btns = [['gift', () => G.show('gift'), giftReady(), 'gift'], ['map', () => G.go('map'), false, 'map'], ['shop', () => G.show('shop'), bagOffer(), 'shop'], ['trophy', () => G.show('cup'), false, 'cup'], ['friends', () => G.show('friends'), false, 'friends'], ['settings', () => G.show('settings'), false, 'settings']];
   const gap = Math.floor((iw - btns.length * 26) / (btns.length - 1));
