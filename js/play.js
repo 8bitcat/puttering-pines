@@ -337,8 +337,10 @@ function hud(c, topH, botH) {
   text(c, P.opts.daily ? L(['No. {0} · par {1}', 'Nr {0} · par {1}'], h.n, h.par) : L(['Hole {0} · par {1}', 'Hål {0} · par {1}'], h.n, h.par), x + 10, V.top + 16, { color: PAL.au0 });
   const sx = x + w - 10;
   text(c, L(['Strokes {0}', 'Slag {0}'], b.strokes), sx - 46, V.top + 5, { align: 'r', color: PAL.cr0, shadow: PAL.wd4 });
-  icon(c, 'kotte', sx - 40, V.top + 3);
-  text(c, String(S.cones), sx, V.top + 8, { align: 'r', color: PAL.au0, shadow: PAL.wd4 });
+  const bump = G.coneBump && G.t - G.coneBump < 0.18 ? -2 : 0, shownC = G.conesShown ? G.conesShown() : S.cones;
+  icon(c, 'kotte', sx - 40, V.top + 3 + bump);
+  text(c, String(shownC), sx, V.top + 8 + bump, { align: 'r', color: PAL.au0, shadow: PAL.wd4 });
+  (G.anchor ||= {}).cones = { x: sx - 40, y: V.top + 3, w: 16, h: 16 };
   if (P.ghost) { const gs = P.ghost.ball.sunk ? P.ghost.ball.strokes : null; text(c, L(['Ghost {0}: {1}', 'Spöke {0}: {1}'], P.ghost.name, gs ?? '…'), sx - 46, V.top + 16, { align: 'r', color: '#d8d2ff' }); }
   // nederst: klubba, kraft och meny
   const by = V.H - V.bot - 40;

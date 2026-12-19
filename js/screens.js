@@ -62,7 +62,8 @@ export function drawHome(c, dt) {
   // flamman: dagar i rad med dagens hål (står i klartext, en ny spelare förstår inte en ensam siffra)
   const stxt = L([sn === 1 ? '{0} day in a row' : '{0} days in a row', sn === 1 ? '{0} dag i rad' : '{0} dagar i rad'], sn);
   icon(c, 'flame', ix - 2, py + 4); text(c, stxt, ix + 15, py + 9, { color: sn ? PAL.au1 : PAL.cr4 });
-  icon(c, 'kotte', ix + iw - 50, py + 4); text(c, String(S.cones), ix + iw - 32, py + 9, { color: PAL.au0 });
+  icon(c, 'kotte', ix + iw - 50, py + 4 + coneBump()); text(c, String(conesShown()), ix + iw - 32, py + 9 + coneBump(), { color: PAL.au0 });
+  anchor('cones', ix + iw - 50, py + 4, 16, 16);
   if (streakAtRisk() && !S.daily[today()]) text(c, L(['at risk!', 'i fara!']), ix + 19 + textW(stxt), py + 9, { color: PAL.rd0 });
   let gtxt = '', gf = 0;
   if (goal.kind === 'repair') { gtxt = L(['Repair {0}: {1}/{2}', 'Laga {0}: {1}/{2}'], L(AREAS[goal.area].name), Math.min(S.cones, goal.cost), goal.cost); gf = S.cones / goal.cost; }
@@ -170,7 +171,8 @@ function header(c, title, onBack) {
   panel(c, 2, y, V.W - 4, 26, 'plank');
   iconButton(c, V.cx + 6, y + 3, 'back', onBack, { size: 20 });
   text(c, title, V.W / 2, y + 9, { align: 'c', color: PAL.cr0, shadow: PAL.wd4 });
-  icon(c, 'kotte', V.cx + V.cw - 46, y + 5); text(c, String(S.cones), V.cx + V.cw - 10, y + 9, { align: 'r', color: PAL.au0, shadow: PAL.wd4 });
+  icon(c, 'kotte', V.cx + V.cw - 46, y + 5); text(c, String(conesShown()), V.cx + V.cw - 10, y + 9, { align: 'r', color: PAL.au0, shadow: PAL.wd4 });
+  anchor('cones', V.cx + V.cw - 46, y + 5, 16, 16);
   return y + 30;
 }
 // parkdelens vinjett (js/vista.js): målad i delens egen stil; trasig, låst eller under bygge syns i bilden
@@ -244,6 +246,26 @@ function doRepair(a) {
 
 // ---------- rutorna ----------
 export const M = {};
+// ---------- kottarna flyger till räknaren (startskärmen och spelskärmen anmäler G.anchor.cones) ----------
+const FLY = 0.75;
+export function flyCones(n, x, y) { if (n > 0) G.fly = { n, x, y, t: G.t }; }
+const flyK = () => (G.fly ? Math.min(1, (G.t - G.fly.t) / FLY) : 1);
+// räknaren visar kottarna först när de har kommit fram
+export const conesShown = () => S.cones - (G.fly ? Math.round(G.fly.n * (1 - flyK())) : 0);
+export const coneBump = () => (G.coneBump && G.t - G.coneBump < 0.18 ? -2 : 0);
+function drawFly(c) {
+  const F = G.fly; if (!F) return;
+  const a = G.anchor?.cones, k = flyK();
+  if (k >= 1 || !a) { G.fly = null; G.coneBump = G.t; play('kotte', 0.6); return; }
+  const n = Math.min(6, Math.max(2, Math.ceil(F.n / 5))), tx = a.x + 8, ty = a.y + 8;
+  for (let i = 0; i < n; i++) {
+    const q = Math.max(0, Math.min(1, k * 1.35 - i * 0.07)); if (q <= 0 || q >= 1) continue;
+    const e = q * q, x = F.x + (tx - F.x) * e, y = F.y + (ty - F.y) * e - Math.sin(q * Math.PI) * 24;
+    draw(c, SPR.kotte(), Math.round(x - 8), Math.round(y - 8));
+  }
+}
+export function drawFlyOn(c) { drawFly(c); }
+
 // en ny ruta glider upp och tonas in på 0,15 s (hela bildpunkter, så pixlarna förblir skarpa); slöjan tonas in
 let popKey = null, popT = 0;
 export function drawModal(c) {
@@ -296,6 +318,7 @@ M.result = (c, d) => {
   let y = r.y + 62;
   if (d.cones) {
     const k = Math.min(1, Math.max(0, (age - 0.9) / 0.6)), shown = Math.round(d.cones * k);   // räknas upp
+    if (!d.flew && age > 1.5) { d.flew = true; flyCones(d.cones, cx, y + 4); }
     const tw = 28 + textW(`+${d.cones}`, 2) + (passTip ? 6 + textW(L(['(+{0} with the Season Pass)', '(+{0} med Säsongskortet)'], d.cones * 2)) : 0), x0 = Math.round(cx - tw / 2);
     draw(c, SPR.kotte(), x0, y - 3); text(c, `+${shown}`, x0 + 20, y + 2, { scale: 2, color: PAL.wd2 });
     if (passTip) {
@@ -444,7 +467,7 @@ M.gift = (c) => {
   if (ready) button(c, r.x + 20, by2, r.w - 40, 24, L(['Collect', 'Ta emot']), () => {
     const g = takeGift(); if (!g) return;
     play('gava'); G.st8('gava'); G.modal = null;
-    G.show('reward', g.ball ? { ball: g.ball, title: L(BALL_INFO[g.ball].name), body: L(['A new ball for a week of play! Choose it in the shed.', 'En ny boll för en veckas spel! Välj den i boden.']), happy: 'gava7' } : { kotte: true, title: L(['Day {0}', 'Dag {0}'], g.day), body: L(['{0} pinecones', '{0} kottar'], g.cones) });
+    G.show('reward', g.ball ? { ball: g.ball, title: L(BALL_INFO[g.ball].name), body: L(['A new ball for a week of play! Choose it in the shed.', 'En ny boll för en veckas spel! Välj den i boden.']), happy: 'gava7' } : { kotte: true, cones: g.cones, title: L(['Day {0}', 'Dag {0}'], g.day), body: L(['{0} pinecones', '{0} kottar'], g.cones) });
   }, { kind: 'gold', icon: 'gift' });
   else para(c, L(['Come back tomorrow for the next card. A missed day never takes anything away.', 'Kom tillbaka i morgon för nästa kort. En missad dag tar aldrig bort något.']), r.x + 4, by2 + 2, r.w - 8, { color: PAL.wd3, align: 'c' });
 };
@@ -452,6 +475,8 @@ M.gift = (c) => {
 M.reward = (c, d) => {
   const r = modal(c, 196, 140, null, G.close);
   const cx = r.x + r.w / 2;
+  d.t0 ??= G.t;
+  if (d.cones && !d.flew && G.t - d.t0 > 0.5) { d.flew = true; flyCones(d.cones, cx, r.y + 22); }
   for (let i = 0; i < 10; i++) { const a = G.t * 1.5 + i * 0.63, rr = 34 + Math.sin(G.t * 3 + i) * 4; rect(c, cx + Math.cos(a) * rr, r.y + 24 + Math.sin(a) * rr * 0.5, 2, 2, i % 2 ? PAL.au1 : PAL.gr3); }
   glow(c, cx, r.y + 24, 26, '#f2d34b', 1.3);
   if (d.ball) drawBall(c, cx, r.y + 22, d.ball, 1, 3); else if (d.kotte) draw(c, SPR.kotte(), cx - 8, r.y + 14); else icon(c, d.icon || 'star', cx - 8, r.y + 14);
