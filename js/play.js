@@ -9,7 +9,7 @@ import { S, persist } from './state.js';
 import { play, music } from './sound.js';
 import { compile, newBall, shoot, step, DT, TILE, packShot, unpackShot, MAX_STROKES, cloneBall } from './golf.js';
 import { bake, drawLive, spectators, playBox, railW } from './course.js';
-import { drawSpectators as drawMossFolk, drawRanger, drawMossGuide } from './folk.js';
+import { drawSpectators as drawMossFolk, drawRanger, drawMossGuide, drawMoss } from './folk.js';
 import { clubFx, CLUBS } from './data.js';
 
 let P = null;   // pågående hål
@@ -199,6 +199,17 @@ export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans eg
     }
     if (pk < 0.35) { const r = Math.max(1, Math.round((1 - pk / 0.35) * 4 * z)); rect(c, sx(p.x) - (r >> 1), sy(p.y) - (r >> 1), r, r, (BALLS[S.ball] || BALLS.vit).a); }
     else if (pk > 0.45) { const m = Math.min(1, (pk - 0.45) / 0.5), e = 1 - (1 - m) * (1 - m); ball(c, sx(p.x + (b.x - p.x) * e), sy(p.y + (b.y - p.y) * e), S.ball, Math.min(1, m * 2), z); }
+  } else if (P.carry) {
+    const q = P.carry, k = G.t - q.t, cx = C.cup.x, cy = C.cup.y;
+    const m = Math.max(0, Math.min(1, (k - 0.45) / q.walk)), e = m * m * (3 - 2 * m);
+    const bx = q.x + (cx - q.x) * e, by = q.y + (cy - q.y) * e;
+    const lift = k < 0.45 ? 0 : k < 0.45 + q.walk ? 3 + Math.abs(Math.sin(k * 14)) * 1.5 : Math.max(0, 3 - (k - 0.45 - q.walk) * 20);
+    // gubbarna: springer in från sidorna, bär, jublar vid hålet
+    const run = Math.min(1, k / 0.45), off = 9 + (1 - run) * 22;
+    for (const sgn of [-1, 1]) {
+      drawMoss(c, sx(bx + sgn * off), sy(by + 3), { kind: sgn < 0 ? 'mushroom' : 'leaf', body: sgn < 0 ? 0 : 1, t: G.t * 2, seed: sgn < 0 ? 1 : 4, flip: sgn > 0, cheer: m >= 1, scale: z });
+    }
+    if (k < 0.45 + q.walk + 0.15) ball(c, sx(bx), sy(by) - lift * 2 * z, S.ball, 1, z);
   } else if (!b.inTunnel && !(b.sunk)) ball(c, sx(b.x), sy(b.y), S.ball, 1, z);
   else if (b.sunk && P.sink) {
     const s = P.sink, dur = s.hio ? 0.4 : 0.22, k = Math.min(1, (G.t - s.t) / dur);
@@ -234,8 +245,11 @@ function stopped() {
     P.picked = true; P.done = true;
     say1(L(['The moss folk carry your ball to the cup.', 'Mossfolket bär bollen till hålet.']));
     play('mossa_oj');
-    b.x = P.C.cup.x; b.y = P.C.cup.y;
-    setTimeout(finish, 1200);
+    // två mossgubbar springer fram, bär bollen till hålet och släpper ner den (ritas i drawPlay)
+    const d = Math.hypot(P.C.cup.x - b.x, P.C.cup.y - b.y), walk = Math.min(1.6, Math.max(0.7, d / 90));
+    P.carry = { t: G.t, x: b.x, y: b.y, walk };
+    setTimeout(() => { if (P) { b.x = P.C.cup.x; b.y = P.C.cup.y; play('plopp', 0.7); } }, (0.45 + walk) * 1000);
+    setTimeout(finish, (0.45 + walk + 0.7) * 1000);
   }
 }
 
