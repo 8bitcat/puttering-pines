@@ -174,7 +174,20 @@ function header(c, title, onBack) {
   return y + 30;
 }
 // parkdelens vinjett (js/vista.js): målad i delens egen stil; trasig, låst eller under bygge syns i bilden
-function areaArt(c, a, x, y, w, h, t) { drawAreaArt(c, a, areaState(a), x, y, w, h, t); }
+function areaArt(c, a, x, y, w, h, t) {
+  const B = G.build;
+  if (!B || B.a !== a || G.t - B.t > BUILD) { drawAreaArt(c, a, areaState(a), x, y, w, h, t); return; }
+  // lagningen: den nya bilden byggs upp planka för planka från vänster, med damm och en mossgubbe som hamrar
+  const k = Math.min(1, (G.t - B.t) / (BUILD - 0.25)), pl = 7, n = Math.ceil(w / pl), done = Math.floor(k * n);
+  drawAreaArt(c, a, 'repair', x, y, w, h, t);
+  c.save(); c.beginPath(); c.rect(x, y, done * pl, h); c.clip(); drawAreaArt(c, a, 'open', x, y, w, h, t); c.restore();
+  const fx = x + Math.min(w, done * pl);
+  if (k < 1) {
+    for (let i = 0; i < 8; i++) { const r = hash2(i, Math.floor(G.t * 12)); rect(c, fx - 4 + (r % 9), y + h - 6 - ((r >> 4) % 14), 2, 2, i % 2 ? PAL.pa2 : PAL.cr3); }
+    drawMoss(c, fx, y + h - 2, { kind: 'sprout', t: G.t * 3, cheer: true, seed: 2, shadow: false });
+  }
+}
+const BUILD = 1.5;
 export function drawMap(c) {
   fillPat(c, 'forest', 0, 0, V.W, V.H);
   const y0 = header(c, L(['Park map', 'Parkkartan']), () => G.go('home'));
@@ -222,10 +235,11 @@ function doRepair(a) {
   }
   const gift = repairArea(a);
   if (!gift) return;
-  play('laga'); setTimeout(() => play('upplast'), 600);
+  play('laga'); setTimeout(() => play('laga', 0.7), 500); setTimeout(() => play('upplast'), 1100);
   G.st8('laga_' + a);
+  G.build = { a, t: G.t };   // kartan visar bygget (areaArt) innan rutan kommer
   const what = gift.club ? L(CLUBS[gift.club].name) : gift.ball ? L(BALL_INFO[gift.ball].name) : '';
-  G.show('reward', { icon: 'hammer', title: L(['{0} repaired!', '{0} är lagad!'], L(A.name)), body: L(['Nine new holes are open.', 'Nio nya hål är öppna.']) + (what ? ' ' + L(['The moss folk give you: {0}.', 'Mossfolket ger dig: {0}.'], what) : ''), happy: 'laga' });
+  setTimeout(() => G.show('reward', { icon: 'hammer', title: L(['{0} repaired!', '{0} är lagad!'], L(A.name)), body: L(['Nine new holes are open.', 'Nio nya hål är öppna.']) + (what ? ' ' + L(['The moss folk give you: {0}.', 'Mossfolket ger dig: {0}.'], what) : ''), happy: 'laga' }), BUILD * 1000);
 }
 
 // ---------- rutorna ----------
