@@ -44,7 +44,7 @@ export function plan(now = Date.now()) {
   out.push({ id: IDS.knock, prio: 1, t: at(1, h, 5), body: L(KNOCKS[(dayNo + 1) % KNOCKS.length]) });
   out.push({ id: IDS.back3, prio: 2, t: at(3, h, 5), body: L(KNOCKS[(dayNo + 3) % KNOCKS.length]) });
   out.push({ id: IDS.back7, prio: 2, t: at(7, h, 5), body: L(['The moss folk kept the greens trimmed for you. A week of holes is waiting.', 'Mossfolket har klippt gräset åt dig. En vecka av hål väntar.']) });
-  for (const n of out) { n.t = allowed(n.t); n.title = 'Puttering Pines'; }
+  for (const n of out) { n.t = allowed(n.t); n.title = 'Pine Putt'; }
   const perDay = new Map(), keep = [];
   for (const n of out.sort((a, b) => a.prio - b.prio)) { const d = new Date(n.t).toDateString(), k = perDay.get(d) || 0; if (k < 2) { perDay.set(d, k + 1); keep.push(n); } }
   return keep.filter((n) => n.t > now && n.t < now + 14 * DAY).sort((a, b) => a.t - b.t);

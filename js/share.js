@@ -14,7 +14,7 @@ const nameOf = (r) => L(scoreName(r.strokes, r.par));
 export const APP_LINK = `https://apps.apple.com/app/id${APP_STORE_ID}`;
 // utan delningsruta kopierar flerspel8 texten + länken: säg det, annars händer inget synligt
 const dela = async (text) => {
-  const r = await window.flerspel8?.dela({ id: APP_STORE_ID, text, titel: 'Puttering Pines' });
+  const r = await window.flerspel8?.dela({ id: APP_STORE_ID, text, titel: 'Pine Putt' });
   if (r === 'kopierad') say1(L(['Link copied. Paste it in a message to a friend.', 'Länken är kopierad. Klistra in den i ett meddelande till en vän.']), 'good');
   return r;
 };
@@ -22,15 +22,15 @@ const dela = async (text) => {
 const parkName = (r) => L(r.hole?.name || ['a hole', 'ett hål']);
 export function shareText(r) {
   const st = '★'.repeat(r.stars || 0) + '☆'.repeat(3 - (r.stars || 0));
-  if (!r.daily) return L([r.strokes === 1 ? 'Puttering Pines – {0}\n{1} {2} ({3} stroke, par {4})\nCan you beat that?' : 'Puttering Pines – {0}\n{1} {2} ({3} strokes, par {4})\nCan you beat that?', 'Puttering Pines – {0}\n{1} {2} ({3} slag, par {4})\nKlarar du det?'], parkName(r), st, nameOf(r), r.strokes, r.par);
-  return L([r.strokes === 1 ? 'Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} stroke, par {4})\nCan you beat that?' : 'Puttering Pines – today\'s hole No. {0}\n{1} {2} ({3} strokes, par {4})\nCan you beat that?', 'Puttering Pines – dagens hål nr {0}\n{1} {2} ({3} slag, par {4})\nKlarar du det?'], r.hole?.n ?? '', st, nameOf(r), r.strokes, r.par);
+  if (!r.daily) return L([r.strokes === 1 ? 'Pine Putt – {0}\n{1} {2} ({3} stroke, par {4})\nCan you beat that?' : 'Pine Putt – {0}\n{1} {2} ({3} strokes, par {4})\nCan you beat that?', 'Pine Putt – {0}\n{1} {2} ({3} slag, par {4})\nKlarar du det?'], parkName(r), st, nameOf(r), r.strokes, r.par);
+  return L([r.strokes === 1 ? 'Pine Putt – today\'s hole No. {0}\n{1} {2} ({3} stroke, par {4})\nCan you beat that?' : 'Pine Putt – today\'s hole No. {0}\n{1} {2} ({3} strokes, par {4})\nCan you beat that?', 'Pine Putt – dagens hål nr {0}\n{1} {2} ({3} slag, par {4})\nKlarar du det?'], r.hole?.n ?? '', st, nameOf(r), r.strokes, r.par);
 }
 export function shareCanvas(r) {
   const W = 216, H = 216, k = document.createElement('canvas'); k.width = W; k.height = H;
   const c = k.getContext('2d'); c.imageSmoothingEnabled = false;
   drawShareBackdrop(c, W, H);   // vista.js: kvällshimmel, berg och granskog
   panel(c, 18, 10, W - 36, 34, 'plank');
-  text(c, 'PUTTERING PINES', W / 2, 21, { align: 'c', color: PAL.au1, outline: PAL.wd4 });
+  text(c, 'PINE PUTT', W / 2, 21, { align: 'c', color: PAL.au1, outline: PAL.wd4 });
   panel(c, 30, 52, W - 60, 104, 'birch');
   text(c, r.daily ? L(['Today\'s hole No. {0}', 'Dagens hål nr {0}'], r.hole?.n ?? '') : parkName(r), W / 2, 60, { align: 'c', color: PAL.wd3 });
   glow(c, W / 2, 86, 22, '#f2d34b', 1.3);
@@ -55,7 +55,7 @@ export async function shareResult(r) {
     if (P?.Filesystem && P?.Share) {
       const data = shareCanvas(r).toDataURL('image/png').split(',')[1];
       const f = await P.Filesystem.writeFile({ path: 'pines-hole.png', data, directory: 'CACHE' });
-      await P.Share.share({ title: 'Puttering Pines', text: msg, url: APP_LINK, files: [f.uri], dialogTitle: 'Puttering Pines' });
+      await P.Share.share({ title: 'Pine Putt', text: msg, url: APP_LINK, files: [f.uri], dialogTitle: 'Pine Putt' });
       return true;
     }
   } catch (e) { if (/cancel|abort/i.test(String(e?.message || e?.name || e))) return false; }
@@ -64,6 +64,6 @@ export async function shareResult(r) {
 }
 // «Bjud in en vän»: koden i texten, App Store-länken som länk (vännen skriver in koden under Kompisar)
 export async function shareInvite(code) {
-  const msg = L(['Race my ghost ball on today\'s hole in Puttering Pines! My ranger code: {0}', 'Tävla mot min spökboll på dagens hål i Puttering Pines! Min banvaktskod: {0}'], code);
+  const msg = L(['Race my ghost ball on today\'s hole in Pine Putt! My ranger code: {0}', 'Tävla mot min spökboll på dagens hål i Pine Putt! Min banvaktskod: {0}'], code);
   try { return (await dela(msg)) !== 'avbruten'; } catch { return false; }
 }

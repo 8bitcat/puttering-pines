@@ -38,6 +38,7 @@ for (const h of HOLES) {
 console.table(rows);
 const sma = rows.filter((r) => r.z === 1 && !r.Sw);
 console.log(`2×: ${rows.filter((r) => r.z > 1).length}, egen duk: ${rows.filter((r) => r.Sw).length}, vanlig 1×: ${sma.length} (${sma.map((r) => r.id).join(', ')})`);
+console.log("2×-hål:", rows.filter((r) => r.z > 1).map((r) => r.id).join(", "), "| störst Sw:", rows.filter((r) => r.Sw).sort((a, b) => b.Sw - a.Sw).slice(0, 5).map((r) => r.id + "=" + r.Sw).join(", "));
 if (sma.length > 2) { console.log('✗ fler än 2 hål i vanlig 1×'); fel++; }
 // ett riktigt drag på ett hål med egen duk: bollen ska gå uppåt när man drar nedåt
 const wid = rows.find((r) => r.Sw)?.id;

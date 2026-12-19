@@ -146,7 +146,7 @@ function frame(now) {
   begin();
   if (!ready) {
     rect(ctx, 0, 0, V.W, V.H, PAL.for1);
-    text(ctx, 'PUTTERING PINES', V.W / 2, V.H / 2 - 20, { align: 'c', color: PAL.au1, scale: 2, outline: PAL.for0 });
+    text(ctx, 'PINE PUTT', V.W / 2, V.H / 2 - 20, { align: 'c', color: PAL.au1, scale: 2, outline: PAL.for0 });
   } else {
     if (G.screen !== 'play') worldCanvas(0);
     if (G.screen === 'play') drawPlay(ctx, dt); else if (G.screen === 'map') drawMap(ctx); else drawHome(ctx, dt);

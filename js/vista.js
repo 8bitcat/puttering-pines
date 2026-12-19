@@ -353,7 +353,7 @@ export function drawHomeScene(c, t, o) {
   if (k > 0.86) sw = -Math.min(1, (k - 0.86) / 0.1);
   else if (k < 0.04) sw = -1 + (k / 0.04) * 1.6;
   else if (k < 0.3) sw = 0.6 * (1 - Math.max(0, (k - 0.15) / 0.15));
-  drawRangerBig(c, vx, vy, sw);
+  drawRangerBig(c, vx, vy, sw, t);
   const bx0 = vx + 12, by0 = vy - 1, rollK = Math.min(1, k / 0.55), ease = 1 - (1 - rollK) ** 2;
   if (k < 0.6) drawBall(c, Math.round(bx0 + (H.x - bx0) * ease), Math.round(by0 + (H.y - by0) * ease), o.ball);
   else if (k > 0.74) drawBall(c, bx0, by0, o.ball);
@@ -437,8 +437,8 @@ export function drawLogo(c, lx, ly, lw, lh, t) {
   // spikar
   for (const [nx, ny] of [[lx + 3, y + 3], [lx + lw - 5, y + 3], [lx + 3, y + lh - 6], [lx + lw - 5, y + lh - 6]]) { rect(c, nx, ny, 2, 2, PAL.st3); rect(c, nx, ny, 1, 1, PAL.st0); }
   // texten
-  drawGold(c, 'PUTTERING', lx + lw / 2, y + 7, 2, ['#fff6b8', '#f8e070', '#f2d34b', '#e8b83a', '#d9a32a', '#b8801e'], '#4a220e');
-  drawGold(c, 'PINES', lx + lw / 2, y + 26, 2, ['#ffffff', '#f6f8e6', '#eef0d8', '#e0e4c4', '#cfd9ae', '#b8c494'], '#4a220e');
+  drawGold(c, 'PINE PUTT', lx + lw / 2, y + 7, 2, ['#fff6b8', '#f8e070', '#f2d34b', '#e8b83a', '#d9a32a', '#b8801e'], '#4a220e');
+  drawGold(c, 'MINI GOLF', lx + lw / 2, y + 26, 2, ['#ffffff', '#f6f8e6', '#eef0d8', '#e0e4c4', '#cfd9ae', '#b8c494'], '#4a220e');
   // granris med kottar i hörnen, mossa längs överkanten
   sprig(c, lx - 2, y - 1, 1, t); sprig(c, lx + lw + 1, y - 1, -1, t);
   for (let i = 0; i < lw - 8; i++) { const h = hash2(i, 4, 50); if (h % 3 === 0) rect(c, lx + 4 + i, y - 1, 1, 1, h % 2 ? PAL.gr2 : PAL.gr3); if (h % 7 === 0) rect(c, lx + 4 + i, y - 2, 1, 1, PAL.gr3); }

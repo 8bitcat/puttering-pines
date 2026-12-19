@@ -1,10 +1,9 @@
 // Figurerna: mossfolket (parkens maskotar), banvakten på banan och folket på startskärmen.
 // Mossfolket och den lilla banvakten ritas pixel för pixel i små rutnät med tre–fyra toners skuggning (ljus uppe till
 // vänster) och en 1 px sel-out-kontur: en mörkare ton av grannfärgen, som i Cafe Tycoon (js/cafe-art.js outlined()).
-// Startskärmens banvakt och besökare kommer från figurmotorn i js/core/people.js (kopierad från Cafe Tycoon).
+// Startskärmens stora banvakt och besökarna ritas här också (figGrid, 20×40, 2026-12-19 i stället för den kopierade figurmotorn).
 // Allt cachas som små canvas per utseende och bildruta.
 import { PAL, rect, hash2, dither } from './gfx.js';
-import { drawPerson, makeLookRich } from './core/people.js';
 
 // ---------- färger som heltal 0xRRGGBB ----------
 const css = (c) => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
@@ -275,15 +274,115 @@ export function drawRanger(c, bx, by, aim, t, z = 1) {
 }
 
 // =====================================================================================================
-// Startskärmen: banvakten (figurmotorn, 24×40) med putter, och besökare som promenerar i parken.
+// Startskärmen: den stora banvakten (20×40) med putter, och besökare som promenerar i parken.
+// Ritas i samma rutnät som mossfolket: platta toner i en ramp (ljus uppe till vänster), sel-out-kontur.
+// look: { skin, hair, style: 'short'|'long', cap (färg eller null), shirt, vest (färg eller null), pants, shoes }
+// view: 'side' (mot höger, speglas för vänster) | 'front' | 'back'. frame: 0 står · 1 och 2 kliv · 3 mellansteg.
+// hold: armen fram mot putterns grepp (rutan 12,23).
 // =====================================================================================================
-export const RANGER_LOOK = {
-  skin: '#f0c6a0', hair: '#6b4226', style: 'short', hat: 'cap', cap: '#3f6b35', top: 'downVest', shirt: '#d06a28', accent: '#e6d08e',
-  bottom: 'cargo', pants: '#5e4a30', shoes: '#2e2218', build: 5, glasses: false, beard: false, phones: false, bag: null, kid: false,
-};
+const ramp = (c) => [mul(c, 1.16), c, mul(c, 0.8), mul(c, 0.62)];
+function box(G, x0, y0, w, h, c, edge = true) {
+  const R = ramp(c);
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+    let k = 1;
+    if (edge && (x === x0 || y === y0)) k = 0;
+    if (edge && (x >= x0 + w - 2 || y === y0 + h - 1)) k = 2;
+    if (edge && x === x0 + w - 1 && y === y0 + h - 1) k = 3;
+    gset(G, x, y, R[k]);
+  }
+}
+function limb(G, x0, y0, x1, y1, w, c) {
+  const n = Math.max(1, Math.abs(y1 - y0)), R = ramp(c);
+  for (let i = 0; i <= n; i++) {
+    const x = Math.round(x0 + (x1 - x0) * i / n), y = Math.round(y0 + (y1 - y0) * i / n);
+    for (let k = 0; k < w; k++) gset(G, x + k, y, R[k === 0 ? 1 : k === w - 1 ? 2 : 1]);
+  }
+}
+function headAt(G, cx, cy, L, view, blink) {
+  const S = ramp(L.skin), H = ramp(L.hair);
+  for (let y = cy - 5; y <= cy + 5; y++) for (let x = cx - 5; x <= cx + 5; x++) {
+    const dx = (x - cx + 0.5) / 4.7, dy = (y - cy + 0.5) / 5.4;
+    if (dx * dx + dy * dy > 1) continue;
+    let col = (dx < -0.35 && dy < 0.2) || dy < -0.6 ? S[0] : dx > 0.45 || dy > 0.7 ? S[2] : S[1];
+    // håret: bakhuvudet (sidovy), ramen runt ansiktet (framifrån) eller allt utom nacken (bakifrån)
+    const hair = view === 'side' ? (x - cx < -1 && y - cy < 2) || y - cy < -2
+      : view === 'back' ? y - cy < 3 || (L.style === 'long')
+      : y - cy < -2 || ((x - cx < -3 || x - cx > 2) && y - cy < 1);
+    if (hair) col = dy < -0.55 || dx < -0.4 ? H[0] : dx > 0.4 ? H[2] : H[1];
+    gset(G, x, y, col);
+  }
+  const eye = 0x2a1c1c, mouth = mix(L.skin, 0xa0403a, 0.55);
+  if (view === 'side') {
+    gset(G, cx + 2, cy, blink ? S[2] : eye); gset(G, cx + 2, cy - 1, H[2]);
+    gset(G, cx + 5, cy + 1, S[1]);                           // näsan
+    gset(G, cx + 3, cy + 3, mouth);
+    gset(G, cx - 1, cy + 1, S[2]); gset(G, cx - 1, cy + 2, S[3]);   // örat
+  } else if (view === 'front') {
+    gset(G, cx - 2, cy, blink ? S[2] : eye); gset(G, cx + 1, cy, blink ? S[2] : eye);
+    gset(G, cx - 1, cy + 3, mouth); gset(G, cx, cy + 3, mouth);
+    gset(G, cx - 3, cy + 2, mix(L.skin, 0xe06a5a, 0.25)); gset(G, cx + 2, cy + 2, mix(L.skin, 0xe06a5a, 0.25));
+  }
+  if (L.style === 'long' && view !== 'back') {            // långt hår ner över axlarna
+    const x0 = view === 'side' ? cx - 5 : cx - 5, x1 = view === 'side' ? cx - 2 : cx + 4;
+    for (let y = cy + 2; y <= cy + 8; y++) { gset(G, x0, y, H[1]); gset(G, x0 + 1, y, H[2]); if (view === 'front') { gset(G, x1, y, H[1]); gset(G, x1 + 1, y, H[2]); } }
+  }
+  if (L.cap) {
+    const C = ramp(L.cap);
+    for (let y = cy - 6; y <= cy - 3; y++) for (let x = cx - 5; x <= cx + 4; x++) {
+      if (y === cy - 6 && (x === cx - 5 || x === cx + 4)) continue;
+      gset(G, x, y, y === cy - 6 || x === cx - 5 ? C[0] : x >= cx + 3 ? C[2] : C[1]);
+    }
+    if (view === 'side') for (let x = cx + 2; x <= cx + 7; x++) gset(G, x, cy - 2, C[3]);
+    else if (view === 'front') { for (let x = cx - 5; x <= cx + 4; x++) gset(G, x, cy - 2, C[3]); gset(G, cx, cy - 5, 0xf2d34b); gset(G, cx - 1, cy - 5, 0xf2d34b); }
+    else for (let x = cx - 5; x <= cx + 4; x++) gset(G, x, cy - 2, C[2]);
+    if (view === 'side') gset(G, cx, cy - 5, 0xf2d34b);
+  }
+}
+function figGrid(L, view, frame, hold, blink) {
+  const G = grid(20, 40);
+  const s = frame === 1 ? 1 : frame === 2 ? -1 : 0, bob = frame === 3 ? -1 : 0;
+  const shirt = L.shirt, top = L.vest ?? L.shirt;
+  if (view === 'side') {
+    // bortre benet och armen (mörkare), sedan kroppen, sedan närmre benet och armen
+    limb(G, 9, 27 + bob, 9 - 2 * s, 36, 3, mul(L.pants, 0.78));
+    box(G, 8 - 2 * s, 37, 5, 3, mul(L.shoes, 0.8), false);
+    if (!hold) limb(G, 9, 18 + bob, 9 + 2 * s, 25 + bob, 2, mul(shirt, 0.72));
+    limb(G, 8, 27 + bob, 8 + 2 * s, 36, 3, L.pants);
+    box(G, 8 + 2 * s, 37, 5, 3, L.shoes);
+    box(G, 6, 16 + bob, 8, 11, top);
+    box(G, 6, 26 + bob, 8, 2, mul(L.pants, 0.7), false);                       // bältet
+    if (L.vest) { gset(G, 12, 16 + bob, shirt); gset(G, 12, 17 + bob, shirt); gset(G, 13, 16 + bob, mul(shirt, 0.8)); }
+    box(G, 8, 14 + bob, 3, 2, mul(L.skin, 0.82), false);                           // halsen
+    if (hold) { limb(G, 9, 17 + bob, 12, 22, 2, shirt); box(G, 12, 22, 2, 2, L.skin, false); }
+    else { limb(G, 9, 17 + bob, 9 - 2 * s, 24 + bob, 2, shirt); box(G, 9 - 2 * s, 25 + bob, 2, 2, L.skin, false); }
+    headAt(G, 10, 9 + bob, L, 'side', blink);
+  } else {
+    const up = (k) => (s === k ? 1 : 0);
+    limb(G, 6, 27 + bob, 6, 36 - up(1), 3, L.pants); limb(G, 11, 27 + bob, 11, 36 - up(-1), 3, mul(L.pants, 0.86));
+    box(G, 5, 37 - up(1), 4, 3, L.shoes); box(G, 11, 37 - up(-1), 4, 3, mul(L.shoes, 0.86));
+    box(G, 4, 16 + bob, 12, 11, top);
+    box(G, 4, 26 + bob, 12, 2, mul(L.pants, 0.7), false);
+    if (L.vest && view === 'front') for (let y = 16 + bob; y < 26 + bob; y++) { gset(G, 9, y, mul(shirt, 1.1)); gset(G, 10, y, shirt); }
+    limb(G, 2, 17 + bob, 2, 24 + bob + (s > 0 ? -1 : 0), 2, shirt); box(G, 2, 25 + bob + (s > 0 ? -1 : 0), 2, 2, L.skin, false);
+    limb(G, 16, 17 + bob, 16, 24 + bob + (s < 0 ? -1 : 0), 2, mul(shirt, 0.86)); box(G, 16, 25 + bob + (s < 0 ? -1 : 0), 2, 2, mul(L.skin, 0.86), false);
+    box(G, 8, 14 + bob, 4, 2, mul(L.skin, 0.82), false);
+    headAt(G, 10, 9 + bob, L, view, blink);
+  }
+  return G;
+}
+function figSprite(L, key, view, frame, hold = false, blink = false, flip = false) {
+  if (!ok) return null;
+  return cached(`f:${key}:${view}:${frame}:${hold ? 1 : 0}:${blink ? 1 : 0}:${flip ? 1 : 0}`, () => toCanvas(outlined(figGrid(L, view, frame, hold, blink)), flip));
+}
+// fötterna i (fx, fy): figurens 22×42-duk (med konturen) ritas så att fötterna står på fy
+function drawFig(c, fx, fy, im) {
+  rect(c, fx - 7, fy - 1, 15, 2, PAL.shadow); rect(c, fx - 5, fy + 1, 11, 1, PAL.shadow);
+  c.drawImage(im, Math.round(fx) - 11, Math.round(fy) - 41);
+}
+export const RANGER_LOOK = { skin: 0xf0c6a0, hair: 0x6b4226, style: 'short', cap: 0x3f6b35, shirt: 0xe6d08e, vest: 0xd06a28, pants: 0x5e4a30, shoes: 0x2e2218 };
 // (fx, fy) = fötterna. swing: -1 (bakåt) … 0 (vid bollen) … 1 (genomsvingen). Putterns huvud hamnar vid (fx + 9, fy - 1).
-export function drawRangerBig(c, fx, fy, swing = 0) {
-  drawPerson(c, fx, fy, RANGER_LOOK, 'right', 0);
+export function drawRangerBig(c, fx, fy, swing = 0, t = 0) {
+  drawFig(c, fx, fy, figSprite(RANGER_LOOK, 'ranger', 'side', 0, true, (t % 3.7) < 0.12));
   const hx = fx + 2, hy = fy - 16;
   const kx = fx + 9 + Math.round(swing * 5), ky = fy - 1 - Math.round(Math.abs(swing) * 2);
   line(c, hx, hy, kx, ky, '#c9c6ba');
@@ -293,15 +392,16 @@ export function drawRangerBig(c, fx, fy, swing = 0) {
   // händerna på greppet
   rect(c, hx, hy + 1, 2, 2, '#f0c6a0'); rect(c, hx + 1, hy + 2, 1, 1, '#d39a78');
 }
-function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-const visitors = [];
-export function visitor(i) {
-  while (visitors.length <= i) { const L = makeLookRich(rng(9137 + visitors.length * 7919)); L.kid = false; L.build = 5; L.bag = null; L.phones = false; visitors.push(L); }
-  return visitors[i];
-}
-// promenerande besökare; dir 'left' | 'right'
+// parkens besökare: några fasta utseenden i parkens varma färger
+const VISITORS = [
+  { skin: 0xe8b48c, hair: 0x2a1c1e, style: 'long', cap: null, shirt: 0x4a95b2, vest: null, pants: 0x36352f, shoes: 0x643117 },
+  { skin: 0xc99070, hair: 0x9c6a16, style: 'short', cap: null, shirt: 0xa8342a, vest: 0xe6cd88, pants: 0x2f4b2a, shoes: 0x3d1d0e },
+  { skin: 0xf0c6a0, hair: 0xd9a32a, style: 'long', cap: 0xe0563f, shirt: 0x76b453, vest: null, pants: 0x53524b, shoes: 0x2e2218 },
+];
+export const visitor = (i) => VISITORS[i % VISITORS.length];
+// promenerande besökare; dir 'left' | 'right' | 'up' | 'down'
 export function drawWalker(c, x, y, i, dir, t) {
-  const fr = Math.floor(t * 5) % 4, frame = [1, 3, 2, 3][fr];
-  drawPerson(c, x, y, visitor(i), dir, frame);
+  const frame = [1, 3, 2, 3][Math.floor(t * 5) % 4], view = dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
+  drawFig(c, x, y, figSprite(visitor(i), 'v' + i, view, frame, false, false, dir === 'left'));
 }
 export { css, mix, mul };

@@ -658,7 +658,7 @@ M.settings = (c) => {
   b(L(['Support', 'Support']), 'info', () => openUrl(WEB + 'support.html'));
   endScroll(c);
   text(c, '8bitcat', r.x + r.w / 2, r.y + r.h - 23, { align: 'c', color: PAL.pa4 });
-  text(c, `Puttering Pines ${VERSION}${G.appinfo ? ' · ' + G.appinfo : ''}`, r.x + r.w / 2, r.y + r.h - 12, { align: 'c', color: PAL.pa4 });
+  text(c, `Pine Putt ${VERSION}${G.appinfo ? ' · ' + G.appinfo : ''}`, r.x + r.w / 2, r.y + r.h - 12, { align: 'c', color: PAL.pa4 });
 };
 
 const moreIcons = {};
