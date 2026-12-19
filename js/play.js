@@ -74,6 +74,9 @@ function confetti(x, y) {
   for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, s = 30 + Math.random() * 70; P.sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, t: G.t, col: cols[i % cols.length], life: 1.3 }); }
 }
 function sunk() {
+  // bollen rullar över kanten och sjunker ner i hålet (ritas i drawPlay); hole in one hoppar in
+  const tr = P.trail[P.trail.length - 1];
+  P.sink = { t: G.t, x: tr ? tr[0] : P.C.cup.x, y: tr ? tr[1] : P.C.cup.y, hio: P.ball.strokes === 1 };
   play('plopp');
   P.done = true; P.cheer = G.t; P.flagUp = G.t;
   confetti(P.C.cup.x, P.C.cup.y);
@@ -182,6 +185,15 @@ export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans eg
   }
   // bollen
   if (!b.inTunnel && !(b.sunk)) ball(c, sx(b.x), sy(b.y), S.ball, 1, z);
+  else if (b.sunk && P.sink) {
+    const s = P.sink, dur = s.hio ? 0.4 : 0.22, k = Math.min(1, (G.t - s.t) / dur);
+    if (k < 1) {
+      const cx = C.cup.x, cy = C.cup.y, m = Math.min(1, k * 1.6);   // först mot hålets mitt, sedan ner
+      const x = s.x + (cx - s.x) * m, y = s.y + (cy - s.y) * m - (s.hio ? Math.sin(Math.min(1, k * 1.4) * Math.PI) * 6 : 0);
+      if (k < 0.55) ball(c, sx(x), sy(y), S.ball, 1, z);
+      else { const r = Math.max(1, Math.round((1 - k) * 5 * z)); rect(c, sx(x) - (r >> 1), sy(y) - (r >> 1) + 1, r, r, (BALLS[S.ball] || BALLS.vit).a); }
+    }
+  }
   // gnistor, stänk och konfetti
   P.sparks = P.sparks.filter((s) => G.t - s.t < s.life);
   for (const s of P.sparks) { const k = G.t - s.t; rect(c, sx(s.x + s.vx * k), sy(s.y + s.vy * k + 60 * k * k), 2, 2, s.col); }
