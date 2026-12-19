@@ -157,7 +157,7 @@ function bracket(c, x, y, sx, sy) {
 // mörk slöja + centrerad ruta för en meny: pergament i träram med mässingshörn, och en hängande träskylt som rubrik.
 // → { x, y, w, h } för innehållet
 export function modal(c, w, h, title, onClose, kind = 'birch') {
-  rect(c, 0, 0, V.W, V.H, PAL.veil);
+  rect(c, 0, -20, V.W, V.H + 40, PAL.veil);   // lite större än skärmen: rutan kan glida in (screens.js drawModal)
   block();
   hit(0, 0, V.W, V.H, onClose || null, { quiet: true });
   w = Math.min(w, V.cw - 8); h = Math.min(h, V.H - V.top - V.bot - 24);

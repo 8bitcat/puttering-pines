@@ -244,7 +244,20 @@ function doRepair(a) {
 
 // ---------- rutorna ----------
 export const M = {};
-export function drawModal(c) { const f = M[G.modal]; if (f) f(c, G.mdata || {}); else G.close(); }
+// en ny ruta glider upp och tonas in på 0,15 s (hela bildpunkter, så pixlarna förblir skarpa); slöjan tonas in
+let popKey = null, popT = 0;
+export function drawModal(c) {
+  const f = M[G.modal];
+  if (!f) { G.close(); return; }
+  if (popKey !== G.modal) { popKey = G.modal; popT = G.t; }
+  const k = Math.min(1, (G.t - popT) / 0.15);
+  if (k >= 1) { f(c, G.mdata || {}); return; }
+  const e = 1 - (1 - k) * (1 - k);
+  c.save(); c.globalAlpha = 0.25 + 0.75 * e; c.translate(0, Math.round((1 - e) * 14));
+  f(c, G.mdata || {});
+  c.restore();
+}
+export const _modalClosed = () => { popKey = null; };
 
 M.area = (c, a) => {
   const A = AREAS[a], list = holesIn(a);

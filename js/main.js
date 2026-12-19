@@ -7,7 +7,7 @@ import { L } from './i18n.js';
 import { S, isNew, persist, markDay, rank, streakNow, today, owns, finishHole, holesIn, nextHole, addCones, bumpStreak, giftReady, bagOffer, doneIn, nextGoal } from './state.js';
 import { AREAS } from './data.js';
 import { drawPlay, leaveHole, restartHole, _play, _shoot } from './play.js';
-import { drawHome, drawMap, drawModal, playHole, playDaily, productName } from './screens.js';
+import { drawHome, drawMap, drawModal, _modalClosed, playHole, playDaily, productName } from './screens.js';
 import { HOLES } from './holes.js';
 import { dailyHole } from './daily.js';
 import { starsFor, scoreName, cupPoints, MAX_STROKES } from './golf.js';
@@ -121,7 +121,7 @@ function frame(now) {
   } else {
     if (G.screen !== 'play') worldCanvas(0);
     if (G.screen === 'play') drawPlay(ctx, dt); else if (G.screen === 'map') drawMap(ctx); else drawHome(ctx, dt);
-    if (G.modal) drawModal(ctx);
+    if (G.modal) drawModal(ctx); else _modalClosed();
     drawToast(ctx);
   }
   end();
