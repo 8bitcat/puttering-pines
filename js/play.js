@@ -61,14 +61,19 @@ function events(ev, ghost = false) {
     if (e.t === 'wood' || e.t === 'tree') play('studs_tra', 0.35 + v * 0.65, 0.9 + Math.random() * 0.2);
     else if (e.t === 'stone' || e.t === 'spin') play('studs_sten', 0.35 + v * 0.65, 0.9 + Math.random() * 0.2);
     else if (e.t === 'mush') { play('studsplatta', 0.8); const ci = P.C.circles.find((c) => Math.abs(c.x - e.x) < 1 && Math.abs(c.y - e.y) < 1); if (ci) P.squish.set(ci, G.t + 0.15); }
-    else if (e.t === 'water') { play('vatten'); say1(L(['Splash! +1 stroke, back to where you putted.', 'Plask! +1 slag, tillbaka dit du slog.']), 'bad'); splash(e.x, e.y); }
+    else if (e.t === 'water') { play('vatten'); say1(L(['Splash! +1 stroke, back to where you putted.', 'Plask! +1 slag, tillbaka dit du slog.']), 'bad'); const sw = P.swing, dx = sw ? e.x - sw.x : 0, dy = sw ? e.y - sw.y : 0, dl = Math.hypot(dx, dy) || 1, px = e.x + (dx / dl) * 4, py = e.y + (dy / dl) * 4; splash(px, py); P.plask = { t: G.t, x: px, y: py }; }
     else if (e.t === 'sand') play('sand', 0.7);
     else if (e.t === 'bridge') play('bro', 0.6);
     else if (e.t === 'tunnel') play('stam', 0.8);
     else if (e.t === 'cup') sunk();
   }
 }
-function splash(x, y) { for (let i = 0; i < 10; i++) P.sparks.push({ x, y, vx: (Math.random() - 0.5) * 50, vy: -Math.random() * 50, t: G.t, col: i % 2 ? PAL.wa0 : PAL.wa1, life: 0.6 }); }
+// plasket: en stänkkrona uppåt och droppar som faller tillbaka (ringarna och bollen som sjunker ritas i drawPlay)
+function splash(x, y) {
+  for (let i = 0; i < 22; i++) { const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, v = 40 + Math.random() * 60; P.sparks.push({ x, y, vx: Math.cos(a) * v * 0.7, vy: Math.sin(a) * v, t: G.t, col: [PAL.wa0, PAL.wa1, PAL.cr0][i % 3], life: 0.5 + Math.random() * 0.4 }); }
+}
+// tiden efter ett plask: bollen sjunker (0–0,35 s), sedan rullar den tillbaka dit spelaren slog (0,45–0,95 s)
+const PLASK = 0.95;
 function confetti(x, y) {
   const cols = [PAL.au1, PAL.gr3, PAL.wd0, PAL.cr0, PAL.rd1];
   for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, s = 30 + Math.random() * 70; P.sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, t: G.t, col: cols[i % cols.length], life: 1.3 }); }
@@ -177,14 +182,24 @@ export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans eg
     }
   }
   // banvakten står bredvid bollen när den ligger still
-  if (!b.moving && !b.sunk && !P.done) drawRanger(c, sx(b.x), sy(b.y), P.aim, G.t, z);   // folk.js: figuren och klubban mot bollen
+  const pk = P.plask && G.t - P.plask.t < PLASK ? (G.t - P.plask.t) : null;
+  if (!b.moving && !b.sunk && !P.done && pk == null) drawRanger(c, sx(b.x), sy(b.y), P.aim, G.t, z);   // folk.js: figuren och klubban mot bollen
   else if (P.swing) {
     // svingen: klubban går från bakläget genom bollens plats och stannar i genomsvingen (0,12 s), sedan står han och tittar
     const sw = P.swing, k = Math.min(1, (G.t - sw.t) / 0.12);
     drawRanger(c, sx(sw.x), sy(sw.y), { angle: sw.a, power: sw.pw + (-0.9 - sw.pw) * k }, G.t, z);
   }
   // bollen
-  if (!b.inTunnel && !(b.sunk)) ball(c, sx(b.x), sy(b.y), S.ball, 1, z);
+  if (pk != null) {
+    const p = P.plask;
+    for (let i = 0; i < 3; i++) {   // ringar på vattnet
+      const q = (pk - i * 0.18) / 0.6; if (q <= 0 || q >= 1) continue;
+      const R = (3 + q * 10) * z, n = 18, col = q < 0.5 ? PAL.cr0 : PAL.wa0;
+      for (let j = 0; j < n; j++) { const t = (j / n) * Math.PI * 2; rect(c, sx(p.x) + Math.cos(t) * R, sy(p.y) + Math.sin(t) * R * 0.55, 1, 1, col); }
+    }
+    if (pk < 0.35) { const r = Math.max(1, Math.round((1 - pk / 0.35) * 4 * z)); rect(c, sx(p.x) - (r >> 1), sy(p.y) - (r >> 1), r, r, (BALLS[S.ball] || BALLS.vit).a); }
+    else if (pk > 0.45) { const m = Math.min(1, (pk - 0.45) / 0.5), e = 1 - (1 - m) * (1 - m); ball(c, sx(p.x + (b.x - p.x) * e), sy(p.y + (b.y - p.y) * e), S.ball, Math.min(1, m * 2), z); }
+  } else if (!b.inTunnel && !(b.sunk)) ball(c, sx(b.x), sy(b.y), S.ball, 1, z);
   else if (b.sunk && P.sink) {
     const s = P.sink, dur = s.hio ? 0.4 : 0.22, k = Math.min(1, (G.t - s.t) / dur);
     if (k < 1) {
@@ -227,7 +242,7 @@ function stopped() {
 // sx, sy: banans koordinater → skärmen (med zoomen)
 function aimInput(c, sx, sy, topH, botH, z, k = 1) {
   const b = P.ball, Pt = pointer;
-  const canAim = !b.moving && !b.sunk && !P.done && !G.modal && (G.t - P.t0) > 0.3;
+  const canAim = !b.moving && !b.sunk && !P.done && !G.modal && (G.t - P.t0) > 0.3 && !(P.plask && G.t - P.plask.t < PLASK);
   if (canAim && Pt.down && !P.aim && !P.blockAim) {
     if (Pt.sy < topH || Pt.sy > V.H - botH || onHit(Pt.sx, Pt.sy)) P.blockAim = true;
     else P.aim = { angle: -Math.PI / 2, power: 0 };
