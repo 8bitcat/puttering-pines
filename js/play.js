@@ -89,8 +89,9 @@ function finish() {
 }
 
 function doShot(angle, power) {
-  const b = P.ball;
+  const b = P.ball, bx0 = b.x, by0 = b.y;
   if (!shoot(P.C, b, angle, power, fx())) return;
+  P.swing = { x: bx0, y: by0, a: angle, pw: power, t: G.t };   // banvakten står kvar där slaget gick
   P.shots.push(packShot(angle, power));
   P.trail = [];
   play(power > 0.75 ? 'slag_hard' : 'slag', 0.5 + power * 0.5);
@@ -174,6 +175,11 @@ export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans eg
   }
   // banvakten står bredvid bollen när den ligger still
   if (!b.moving && !b.sunk && !P.done) drawRanger(c, sx(b.x), sy(b.y), P.aim, G.t, z);   // folk.js: figuren och klubban mot bollen
+  else if (P.swing) {
+    // svingen: klubban går från bakläget genom bollens plats och stannar i genomsvingen (0,12 s), sedan står han och tittar
+    const sw = P.swing, k = Math.min(1, (G.t - sw.t) / 0.12);
+    drawRanger(c, sx(sw.x), sy(sw.y), { angle: sw.a, power: sw.pw + (-0.9 - sw.pw) * k }, G.t, z);
+  }
   // bollen
   if (!b.inTunnel && !(b.sunk)) ball(c, sx(b.x), sy(b.y), S.ball, 1, z);
   // gnistor, stänk och konfetti
