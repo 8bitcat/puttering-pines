@@ -45,3 +45,12 @@
   - u6: varje knapp har minst 26×26 i tryckyta (44 pt), språket väljs med English/Svenska och «Bjud in» har text.
   - u7 + m2: kottarnas mål i resultatet, Dela efter birdie/HIO och «(+30 med Säsongskortet)».
   - shot.mjs en: inga konsolfel. offline.mjs hang: 529 ms.
+- 2026-12-19 OTA 1.0.5 (7a9246c, tagg v1.0.5, sha256 a45e6b7d…):
+  - m1: kraftbåge runt bollen.
+  - m3: boden leder till Kottpåsen från dag 2.
+  - m4: din plats och poäng till plats 3 överst i turneringen.
+  - a1–a8: banvaktens sving, bollen sjunker i hålet, plask med ringar och återrullning, mossfolket bär bollen, bron byggs planka för planka, rutor glider in, kottarna flyger till räknaren, löv i skärmbytet. Valt: rutorna glider och tonas i stället för att skalas, så att pixlarna förblir skarpa.
+  - p3: händelserna butik_oppnad, butik_fran_*, erbjudande_visat, laga_kan och kop_<produkt>.
+  - p4: väskan kommer efter en birdie, HIO eller klar del (inte vid start) och ersätter då betygsfrågan.
+  - Prov: prov-kop.mjs 8/8, prov-guide 10/10, prov-zoom grön, shot.mjs en utan konsolfel, offline hang 494 ms.
+  - tools/kop-prov.mjs hör till ett annat spel (window.__qm) och är inte rört.
