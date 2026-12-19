@@ -12,6 +12,7 @@ import { bake, drawLive, spectators, playBox, railW } from './course.js';
 import { drawSpectators as drawMossFolk, drawRanger, drawMossGuide, drawMoss } from './folk.js';
 import { clubFx, CLUBS } from './data.js';
 import { winterize, drawSnow, drawLantern } from './winter.js';
+import { challenges, judge, drawChalList } from './utmaning.js';
 
 let P = null;   // pågående hål
 export const currentHole = () => P?.hole || null;
@@ -45,6 +46,7 @@ export function startHole(hole, opts = {}) {
     hole, C, baked, z, ball: newBall(C), opts, shots: [], acc: 0, trail: [], aim: null, done: false, cheer: 0, ev: [],
     spect: spectators(C), squish: new Map(), flagUp: 0, sparks: [], camY: null, intro: 1.6, tip: hole.new && !S.seen['new_' + hole.id] ? hole.new : null,
     club: opts.daily ? 'putter' : S.club, ghost: null, shotIx: 0, t0: G.t, picked: false,
+    tr: { hit: {}, wood: 0, sand: false, water: false }, chal: opts.daily ? null : challenges(C),
   };
   if (opts.ghost?.shots?.length) P.ghost = { name: opts.ghost.name, shots: opts.ghost.shots, ball: newBall(C), trail: [], sunkAt: 0 };
   G.go('play');
@@ -58,6 +60,10 @@ const fx = () => clubFx(P.club);
 function events(ev, ghost = false) {
   for (const e of ev) {
     if (ghost) continue;
+    // utmaningarna (utmaning.js): vad bollen har varit med om under hålet
+    if (e.t === 'wood' || e.t === 'stone' || e.t === 'mush' || e.t === 'spin' || e.t === 'tree') { P.tr.hit[e.t] = true; if (e.t === 'wood') P.tr.wood++; }
+    else if (e.t === 'sand') P.tr.sand = true;
+    else if (e.t === 'water') P.tr.water = true;
     const v = Math.min(1, (e.v || 60) / 220);
     if (e.t === 'wood' || e.t === 'tree') play('studs_tra', 0.35 + v * 0.65, 0.9 + Math.random() * 0.2);
     else if (e.t === 'stone' || e.t === 'spin') play('studs_sten', 0.35 + v * 0.65, 0.9 + Math.random() * 0.2);
@@ -93,7 +99,7 @@ function sunk() {
 function finish() {
   if (!P || P.finished) return;
   P.finished = true;
-  const r = { strokes: Math.min(P.ball.strokes, MAX_STROKES), par: P.hole.par, shots: P.shots.map((s) => s.join(',')).join(';'), picked: P.picked, hole: P.hole, daily: P.opts.daily, ghost: P.ghost ? { name: P.ghost.name, strokes: P.ghost.ball.sunk ? P.ghost.ball.strokes : null } : null };
+  const r = { strokes: Math.min(P.ball.strokes, MAX_STROKES), par: P.hole.par, shots: P.shots.map((s) => s.join(',')).join(';'), picked: P.picked, hole: P.hole, daily: P.opts.daily, ghost: P.ghost ? { name: P.ghost.name, strokes: P.ghost.ball.sunk ? P.ghost.ball.strokes : null } : null , chal: P.chal ? judge(P.chal, P.tr, Math.min(P.ball.strokes, MAX_STROKES), P.picked) : null };
   P.opts.onDone?.(r);
 }
 
@@ -372,6 +378,12 @@ function hud(c, topH, botH) {
     panel(c, tx, ty, tw, th, 'birch');
     icon(c, 'info', tx + 4, ty + 6);
     para(c, L(P.tip), tx + 22, ty + 5, tw - 26, { color: PAL.for1 });
+  }
+  // hålets tre utmaningar före första slaget (när spelaren har kommit igång: hålet spelat förut eller tre hål klara)
+  else if (P.chal && !P.done && !P.shots.length && !b.moving && !P.aim && G.guide !== 1 && (S.holes[P.hole.id] || Object.keys(S.holes).length >= 3)) {
+    const tw = Math.min(w - 24, 200), tx = Math.round(V.W / 2 - tw / 2), th = 44, ty = by - th - 6;
+    panel(c, tx, ty, tw, th, 'birch');
+    drawChalList(c, P.chal, P.hole.id, tx + 6, ty + 6, tw - 12);
   }
   // guidens steg på spelskärmen
   if (G.guide === 1 && !P.aim && !b.moving) guideBubble(c, L(['Drag back from the ball to aim.', 'Dra bakåt från bollen för att sikta.']), topH + 6);

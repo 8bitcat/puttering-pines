@@ -20,6 +20,7 @@ import { startaAppuppdatering, appinfo, vidAppinfo } from './appupdate.js';
 import { shareResult, shareInvite } from './share.js';
 import { vanner } from './vanner.js';
 import { VERSION, STATS_APP } from './config.js';
+import { record, CH_CONES } from './utmaning.js';
 
 try { window.stats8?.start(STATS_APP, { version: VERSION, befintlig: false, ...(S.t0 ? { forsta: new Date(S.t0).toISOString().slice(0, 10) } : {}) }); } catch { /* ingen statistik */ }
 startaAppuppdatering();
@@ -59,7 +60,10 @@ G.onHoleDone = (r) => {
   if (r.picked) note = L(['The moss folk carried it in. Try again for stars!', 'Mossfolket bar in den. Försök igen för stjärnor!']);
   else if (res.best) note = L(['New personal best!', 'Nytt personligt rekord!']);
   if (areaDone) { const g = nextGoal(); note = L(['{0} is done!', '{0} är klar!'], L(AREAS[h.area].name)) + (g.kind === 'repair' ? ' ' + L(['Next: repair {0}.', 'Nästa: laga {0}.'], L(AREAS[g.area].name)) : ''); }
-  G.show('result', { title: scoreName(r.strokes, r.par), strokes: r.strokes, par: r.par, stars: r.picked ? 0 : res.stars, cones: res.cones, note, ghost: r.ghost, next: areaDone ? null : next, t0: G.t, hole: h, picked: r.picked });
+  // tre utmaningar per hål: 5 kottar för varje ny
+  let chal = null, chCones = 0;
+  if (r.chal) { const rc = record(h.id, r.chal); chal = rc.list; if (rc.fresh) { chCones = addCones(rc.fresh * CH_CONES); for (let i = 0; i < rc.fresh; i++) G.st8('utmaning_klar'); if (chal.every((c) => c.done)) G.st8('utmaningar_alla'); } persist(); }
+  G.show('result', { title: scoreName(r.strokes, r.par), strokes: r.strokes, par: r.par, stars: r.picked ? 0 : res.stars, cones: res.cones + chCones, chal, chCones, note, ghost: r.ghost, next: areaDone ? null : next, t0: G.t, hole: h, picked: r.picked });
   if (first) G.st8('forsta_vinst');
   if (res.first && h.n === 3 && h.area === 'meadow') G.st8('hal3_klar');
   if (res.first && h.n === 9) G.st8('del_' + h.area + '_klar');

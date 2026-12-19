@@ -18,6 +18,7 @@ import { strToShots } from './golf.js';
 import { drawHomeScene, drawLogo, drawAreaArt } from './vista.js';
 import { drawMoss, drawMossGuide } from './folk.js';
 import { isWinter } from './winter.js';
+import { CH_CONES, chMask, chBox } from './utmaning.js';
 
 const openUrl = (u) => { try { window.open(u, '_blank'); } catch { /* ok */ } };
 function countdown() { const d = new Date(), m = new Date(d); m.setHours(24, 0, 0, 0); const s = Math.max(0, Math.floor((m - d) / 1000)); const p = (n) => String(n).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; }
@@ -297,10 +298,20 @@ M.area = (c, a) => {
     text(c, String(h.n), cx + cw / 2, cy + 5, { align: 'c', scale: 2, color: open ? PAL.au1 : PAL.cr4, shadow: PAL.wd4 });
     if (open) { text(c, L(['par {0}', 'par {0}'], h.par), cx + cw / 2, cy + 26, { align: 'c', color: PAL.cr1 }); stars(c, rec?.stars || 0, cx + cw / 2 - 13, cy + 38); if (rec) text(c, L(['best {0}', 'bäst {0}'], rec.best), cx + cw / 2, cy + 50, { align: 'c', color: PAL.au0 }); else if (i === firstOpen) text(c, L(['new', 'nytt'], 0), cx + cw / 2, cy + 50, { align: 'c', color: PAL.gr4 }); }
     else icon(c, 'lock', cx + cw / 2 - 8, cy + 30);
+    if (rec) { const m = chMask(h.id); for (let k = 0; k < 3; k++) { rect(c, cx + cw - 22 + k * 6, cy + 5, 5, 5, PAL.wd4); rect(c, cx + cw - 21 + k * 6, cy + 6, 3, 3, (m >> k) & 1 ? PAL.au1 : PAL.pn3); } }
     hit(cx, cy, cw, ch, () => { if (open) { G.modal = null; playHole(h); } else say1(L(['Play the holes in order.', 'Spela hålen i ordning.'])); });
   });
 };
 
+// utmaningarna i resultatrutan: en ruta med bock per utmaning, nya lyser guld med +5
+function drawChal(c, list, x, y, w, age) {
+  list.forEach((ch, i) => {
+    const yy = y + i * 13, show = age > 1.2 + i * 0.2, on = ch.done && (show || !ch.fresh);
+    chBox(c, x, yy, on, ch.fresh && on);
+    text(c, ch.txt, x + 12, yy, { color: on ? (ch.fresh ? PAL.wd2 : PAL.gr0) : PAL.wd4 });
+    if (ch.fresh && on) { draw(c, SPR.kotte(), x + w - 26, yy - 4); text(c, `+${CH_CONES}`, x + w - 12, yy, { color: PAL.wd2 }); }
+  });
+}
 M.result = (c, d) => {
   const noteLines = d.note ? Math.ceil(d.note.length / 34) : 0;
   // vad kottarna är till för (u7) och vad Säsongskortet hade gett (m2)
@@ -309,7 +320,7 @@ M.result = (c, d) => {
   const goalTxt = d.cones && ga ? (canFix ? L(['You can repair {0} now!', 'Du kan laga {0} nu!'], L(AREAS[ga].name)) : L(['Pinecones repair the park: {0}/{1} for {2}', 'Kottarna lagar parken: {0}/{1} till {2}'], Math.min(S.cones, gc), gc, L(AREAS[ga].name))) : '';
   const passTip = d.cones && !season() && S.days.length >= 2;
   const parkShare = !d.daily && !d.picked && d.strokes < d.par;   // hole in one eller birdie på parkens hål
-  const r = modal(c, 222, (d.daily ? 210 : 176) + (d.cones ? 0 : -22) + (goalTxt ? 12 : 0) + (parkShare ? 30 : 0) + noteLines * LINE + (d.ghost?.strokes != null ? 13 : 0), null, null);
+  const r = modal(c, 222, (d.daily ? 210 : 176) + (d.cones ? 0 : -22) + (goalTxt ? 12 : 0) + (parkShare ? 30 : 0) + noteLines * LINE + (d.ghost?.strokes != null ? 13 : 0) + (d.chal ? 42 : 0), null, null);
   const cx = r.x + r.w / 2, age = G.t - (d.t0 || 0);
   for (let i = 0; i < 12; i++) { const a = G.t * 1.2 + i * 0.52, rr = 40 + Math.sin(G.t * 3 + i) * 4; rect(c, cx + Math.cos(a) * rr, r.y + 18 + Math.sin(a) * rr * 0.4, 2, 2, [PAL.au1, PAL.gr3, PAL.wd0][i % 3]); }
   text(c, L(d.title), cx, r.y + 2, { align: 'c', scale: 2, color: d.strokes <= d.par ? PAL.au2 : PAL.wd2, outline: PAL.cr0 });
@@ -334,6 +345,7 @@ M.result = (c, d) => {
   }
   if (d.note) { y += para(c, d.note, r.x + 4, y, r.w - 8, { color: PAL.gr0, align: 'c' }) * LINE + 2; }
   if (d.ghost?.strokes != null) { text(c, d.strokes < d.ghost.strokes ? L(['You beat {0} ({1})!', 'Du slog {0} ({1})!'], d.ghost.name, d.ghost.strokes) : d.strokes === d.ghost.strokes ? L(['Tied with {0}', 'Lika med {0}'], d.ghost.name) : L(['{0} did it in {1}', '{0} klarade det på {1}'], d.ghost.name, d.ghost.strokes), cx, y, { align: 'c', color: PAL.wd3 }); y += 13; }
+  if (d.chal) { drawChal(c, d.chal, r.x + 4, y + 2, r.w - 8, age); y += 42; }
   const bw = r.w, by = r.y + r.h - 50;
   if (d.daily) {
     button(c, r.x, by - 30, bw, 26, L(['Share result', 'Dela resultatet']), () => G.share?.(d), { kind: 'green', icon: 'share' });
