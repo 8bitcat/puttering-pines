@@ -138,6 +138,8 @@ try {
 
   // ---- egna hål (s8): spara en karta, få en kod, hämta den
   const KARTA = ['########################', '########################', ...Array(8).fill('###..................###'), '###....S......m...O..###', ...Array(3).fill('###..wwww.....LL.....###'), '########################', '########################'];
+  // en unik karta per körning (en anmäld karta kan aldrig delas igen): en sten på ett slumpat ställe
+  for (let n = 0; n < 3; n++) { const x = 3 + Math.floor(Math.random() * 18), y = 2 + Math.floor(Math.random() * 7); KARTA[y] = KARTA[y].slice(0, x) + 'o' + KARTA[y].slice(x + 1); }
   const e1 = await post('/bana', { id: A.id, karta: KARTA, slag: 3 });
   check(e1.ok && /^\d{6}$/.test(e1.kod || ''), `/bana: A delar ett eget hål och får koden ${e1.kod}`);
   check(e1.kod && (await post('/bana', { id: A.id, karta: KARTA, slag: 2 })).kod === e1.kod, 'samma karta igen: samma kod');
