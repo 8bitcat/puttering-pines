@@ -19,6 +19,7 @@ import { drawHomeScene, drawLogo, drawAreaArt } from './vista.js';
 import { drawMoss, drawMossGuide } from './folk.js';
 import { isWinter } from './winter.js';
 import { CH_CONES, chMask, chBox } from './utmaning.js';
+import { registerParty, party, endParty } from './sallskap.js';
 
 const openUrl = (u) => { try { window.open(u, '_blank'); } catch { /* ok */ } };
 function countdown() { const d = new Date(), m = new Date(d); m.setHours(24, 0, 0, 0); const s = Math.max(0, Math.floor((m - d) / 1000)); const p = (n) => String(n).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; }
@@ -28,10 +29,12 @@ const anchor = (k, x, y, w, h) => { (G.anchor ||= {})[k] = { x, y, w, h }; };
 
 // ---------- att spela ----------
 export function playHole(h) {
+  endParty();
   const rec = S.holes[h.id], shots = rec?.shots ? strToShots(rec.shots) : [];
   startHole(h, { ghost: shots.length ? { name: L(['Your best', 'Ditt bästa']), shots } : null, onDone: (r) => G.onHoleDone(r) });
 }
 export function playDaily(ghost = null, date = today()) {
+  endParty();
   const h = dailyHole(date);
   if (!ghost && date === today()) { const g = bestFriendGhost(); if (g) ghost = g; }
   if (!ghost && S.daily[date]?.shots) ghost = { name: L(['Your try', 'Ditt försök']), shots: strToShots(S.daily[date].shots) };
@@ -50,7 +53,7 @@ function bestFriendGhost() {
 // js/vista.js; figurerna kommer från js/folk.js.
 export function drawHome(c, dt) {
   const x = V.cx, w = V.cw, t = G.t;
-  const ph = 178, py = V.H - V.bot - ph - 4, logoBot = V.top + 56;
+  const ph = 204, py = V.H - V.bot - ph - 4, logoBot = V.top + 56;
   const horizon = Math.round(Math.max(logoBot + 40, Math.min(py - 46, logoBot + (py - logoBot) * 0.42)));
   drawHomeScene(c, t, { W: V.W, H: V.H, x, w, horizon, py, logoBot, ball: S.ball });
   // loggan på en hängande, snidad träskylt
@@ -94,6 +97,10 @@ export function drawHome(c, dt) {
   const wint = isWinter(today());
   text(c, done ? L(['New hole in {0}', 'Nytt hål om {0}'], countdown()) : wint ? L(['Winter park · snow and slippery ice · No. {0}', 'Vinterparken · snö och hal is · nr {0}'], dayNumber(today())) : L(['No. {0} · same for everyone · race your friends', 'Nr {0} · samma för alla · tävla mot vännerna'], dayNumber(today())), x + w / 2, y, { align: 'c', color: wint && !done ? '#c2d1df' : PAL.cr2 });
   y += 13;
+  // spela tillsammans: 2–4 spelare på samma telefon (s2)
+  button(c, ix, y, iw, 22, L(['Play together · 2–4 players', 'Spela tillsammans · 2–4 spelare']), () => G.show('party'), { kind: 'cream', icon: 'friends' });
+  anchor('party', ix, y, iw, 22);
+  y += 26;
   const btns = [['gift', () => G.show('gift'), giftReady(), 'gift'], ['map', () => G.go('map'), false, 'map'], ['shop', () => G.show('shop'), bagOffer(), 'shop'], ['trophy', () => G.show('cup'), false, 'cup'], ['friends', () => G.show('friends'), false, 'friends'], ['settings', () => G.show('settings'), false, 'settings']];
   const gap = Math.floor((iw - btns.length * 26) / (btns.length - 1));
   const names = { gift: ['Gift', 'Gåva'], map: ['Map', 'Karta'], shop: ['Shop', 'Butik'], cup: ['Cup', 'Tävling'], friends: ['Friends', 'Vänner'], settings: ['Menu', 'Meny'] };
@@ -250,6 +257,7 @@ function doRepair(a) {
 
 // ---------- rutorna ----------
 export const M = {};
+registerParty(M);
 // ---------- kottarna flyger till räknaren (startskärmen och spelskärmen anmäler G.anchor.cones) ----------
 const FLY = 0.75;
 export function flyCones(n, x, y) { if (n > 0) G.fly = { n, x, y, t: G.t }; }
@@ -364,10 +372,16 @@ M.result = (c, d) => {
 };
 
 M.pause = (c) => {
-  const r = modal(c, 190, 168, L(['Paused', 'Paus']), G.close);
+  const pt = party();
+  const r = modal(c, 190, pt ? 112 : 168, L(['Paused', 'Paus']), G.close);
   let y = r.y;
   const b = (l, ic, fn, k = 'cream') => { button(c, r.x, y, r.w, 24, l, fn, { kind: k, icon: ic }); y += 28; };
   b(L(['Continue', 'Fortsätt']), 'play', G.close, 'gold');
+  if (pt) {   // sällskapsspelet: ingen omstart (rättvist), bara inställningar och avsluta
+    b(L(['Settings', 'Inställningar']), 'settings', () => { G.modal = 'settings'; });
+    b(L(['Quit game', 'Avsluta spelet']), 'home', () => { G.close(); endParty(); G.leave(); });
+    return;
+  }
   b(L(['Restart hole', 'Börja om hålet']), 'retry', () => { G.close(); G.restart(); });
   b(L(['Settings', 'Inställningar']), 'settings', () => { G.modal = 'settings'; });
   b(L(['Park map', 'Parkkartan']), 'map', () => { G.close(); G.leave(); G.go('map'); });

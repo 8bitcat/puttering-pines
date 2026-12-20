@@ -45,13 +45,13 @@ export function startHole(hole, opts = {}) {
   P = {
     hole, C, baked, z, ball: newBall(C), opts, shots: [], acc: 0, trail: [], aim: null, done: false, cheer: 0, ev: [],
     spect: spectators(C), squish: new Map(), flagUp: 0, sparks: [], camY: null, intro: 1.6, tip: hole.new && !S.seen['new_' + hole.id] ? hole.new : null,
-    club: opts.daily ? 'putter' : S.club, ghost: null, shotIx: 0, t0: G.t, picked: false,
-    tr: { hit: {}, wood: 0, sand: false, water: false }, chal: opts.daily ? null : challenges(C),
+    club: opts.daily || opts.party ? 'putter' : S.club, skin: opts.party?.skin || S.ball, ghost: null, shotIx: 0, t0: G.t, picked: false,
+    tr: { hit: {}, wood: 0, sand: false, water: false }, chal: opts.daily || opts.party ? null : challenges(C),
   };
   if (opts.ghost?.shots?.length) P.ghost = { name: opts.ghost.name, shots: opts.ghost.shots, ball: newBall(C), trail: [], sunkAt: 0 };
   G.go('play');
   music('bana');
-  G.st8(opts.daily ? 'dagens_start' : 'hal_start');
+  G.st8(opts.daily ? 'dagens_start' : opts.party ? 'sallskap_hal' : 'hal_start');
 }
 export function leaveHole() { P = null; music('meny'); G.go('home'); }
 export function restartHole() { if (!P) return; const { hole, opts } = P; startHole(hole, opts); }
@@ -210,8 +210,8 @@ export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans eg
       const R = (3 + q * 10) * z, n = 18, col = q < 0.5 ? PAL.cr0 : PAL.wa0;
       for (let j = 0; j < n; j++) { const t = (j / n) * Math.PI * 2; rect(c, sx(p.x) + Math.cos(t) * R, sy(p.y) + Math.sin(t) * R * 0.55, 1, 1, col); }
     }
-    if (pk < 0.35) { const r = Math.max(1, Math.round((1 - pk / 0.35) * 4 * z)); rect(c, sx(p.x) - (r >> 1), sy(p.y) - (r >> 1), r, r, (BALLS[S.ball] || BALLS.vit).a); }
-    else if (pk > 0.45) { const m = Math.min(1, (pk - 0.45) / 0.5), e = 1 - (1 - m) * (1 - m); ball(c, sx(p.x + (b.x - p.x) * e), sy(p.y + (b.y - p.y) * e), S.ball, Math.min(1, m * 2), z); }
+    if (pk < 0.35) { const r = Math.max(1, Math.round((1 - pk / 0.35) * 4 * z)); rect(c, sx(p.x) - (r >> 1), sy(p.y) - (r >> 1), r, r, (BALLS[P.skin] || BALLS.vit).a); }
+    else if (pk > 0.45) { const m = Math.min(1, (pk - 0.45) / 0.5), e = 1 - (1 - m) * (1 - m); ball(c, sx(p.x + (b.x - p.x) * e), sy(p.y + (b.y - p.y) * e), P.skin, Math.min(1, m * 2), z); }
   } else if (P.carry) {
     const q = P.carry, k = G.t - q.t, cx = C.cup.x, cy = C.cup.y;
     const m = Math.max(0, Math.min(1, (k - 0.45) / q.walk)), e = m * m * (3 - 2 * m);
@@ -222,15 +222,15 @@ export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans eg
     for (const sgn of [-1, 1]) {
       drawMoss(c, sx(bx + sgn * off), sy(by + 3), { kind: sgn < 0 ? 'mushroom' : 'leaf', body: sgn < 0 ? 0 : 1, t: G.t * 2, seed: sgn < 0 ? 1 : 4, flip: sgn > 0, cheer: m >= 1, scale: z });
     }
-    if (k < 0.45 + q.walk + 0.15) ball(c, sx(bx), sy(by) - lift * 2 * z, S.ball, 1, z);
-  } else if (!b.inTunnel && !(b.sunk)) ball(c, sx(b.x), sy(b.y), S.ball, 1, z);
+    if (k < 0.45 + q.walk + 0.15) ball(c, sx(bx), sy(by) - lift * 2 * z, P.skin, 1, z);
+  } else if (!b.inTunnel && !(b.sunk)) ball(c, sx(b.x), sy(b.y), P.skin, 1, z);
   else if (b.sunk && P.sink) {
     const s = P.sink, dur = s.hio ? 0.4 : 0.22, k = Math.min(1, (G.t - s.t) / dur);
     if (k < 1) {
       const cx = C.cup.x, cy = C.cup.y, m = Math.min(1, k * 1.6);   // först mot hålets mitt, sedan ner
       const x = s.x + (cx - s.x) * m, y = s.y + (cy - s.y) * m - (s.hio ? Math.sin(Math.min(1, k * 1.4) * Math.PI) * 6 : 0);
-      if (k < 0.55) ball(c, sx(x), sy(y), S.ball, 1, z);
-      else { const r = Math.max(1, Math.round((1 - k) * 5 * z)); rect(c, sx(x) - (r >> 1), sy(y) - (r >> 1) + 1, r, r, (BALLS[S.ball] || BALLS.vit).a); }
+      if (k < 0.55) ball(c, sx(x), sy(y), P.skin, 1, z);
+      else { const r = Math.max(1, Math.round((1 - k) * 5 * z)); rect(c, sx(x) - (r >> 1), sy(y) - (r >> 1) + 1, r, r, (BALLS[P.skin] || BALLS.vit).a); }
     }
   }
   // vinterparken: snölyktor vid banans hörn
@@ -348,9 +348,11 @@ function hud(c, topH, botH) {
   const h = P.hole, b = P.ball, x = V.cx, w = V.cw;
   // överst: hålets skylt
   panel(c, 2, V.top + 1, V.W - 4, 27, 'plank');
-  const label = P.opts.daily ? L(['Today\'s hole', 'Dagens hål']) : L(h.name);
-  text(c, label, x + 10, V.top + 5, { color: PAL.cr0, shadow: PAL.wd4 });
-  text(c, P.opts.daily ? L(['No. {0} · par {1}', 'Nr {0} · par {1}'], h.n, h.par) : L(['Hole {0} · par {1}', 'Hål {0} · par {1}'], h.n, h.par), x + 10, V.top + 16, { color: PAL.au0 });
+  const pt = P.opts.party, label = P.opts.daily ? L(['Today\'s hole', 'Dagens hål']) : pt ? `${pt.name} · ${L(h.name)}` : L(h.name);
+  if (pt) drawBall(c, x + 8, V.top + 9, pt.skin, 1, 1);
+  text(c, label, x + (pt ? 14 : 10), V.top + 5, { color: pt ? pt.col : PAL.cr0, shadow: PAL.wd4 });
+  if (pt) text(c, L(['Hole {0}/{1} · par {2}', 'Hål {0}/{1} · par {2}'], pt.nr, pt.av, h.par), x + 10, V.top + 16, { color: PAL.au0 });
+  else text(c, P.opts.daily ? L(['No. {0} · par {1}', 'Nr {0} · par {1}'], h.n, h.par) : L(['Hole {0} · par {1}', 'Hål {0} · par {1}'], h.n, h.par), x + 10, V.top + 16, { color: PAL.au0 });
   const sx = x + w - 10;
   text(c, L(['Strokes {0}', 'Slag {0}'], b.strokes), sx - 46, V.top + 5, { align: 'r', color: PAL.cr0, shadow: PAL.wd4 });
   const bump = G.coneBump && G.t - G.coneBump < 0.18 ? -2 : 0, shownC = G.conesShown ? G.conesShown() : S.cones;
@@ -361,8 +363,8 @@ function hud(c, topH, botH) {
   // nederst: klubba, kraft och meny
   const by = V.H - V.bot - 40;
   panel(c, 2, by, V.W - 4, 38, 'moss');
-  const clubOk = !P.opts.daily;
-  iconButton(c, x + 6, by + 8, 'club', () => { if (clubOk) G.show('clubs'); else say1(L(['Everyone plays today\'s hole with the Old Putter.', 'Alla spelar dagens hål med Gamla puttern.'])); }, { size: 24 });
+  const clubOk = !P.opts.daily && !pt;
+  iconButton(c, x + 6, by + 8, 'club', () => { if (clubOk) G.show('clubs'); else say1(pt ? L(['Everyone plays with the Old Putter when you play together.', 'Alla spelar med Gamla puttern när ni spelar tillsammans.']) : L(['Everyone plays today\'s hole with the Old Putter.', 'Alla spelar dagens hål med Gamla puttern.'])); }, { size: 24 });
   iconButton(c, x + w - 30, by + 8, 'pause', () => G.show('pause'), { size: 24 });
   const mx = x + 36, mw = w - 72;
   if (P.aim) {
