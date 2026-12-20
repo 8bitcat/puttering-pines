@@ -39,6 +39,19 @@ const DAG_RE = /^\d{4}-\d{2}-\d{2}$/;
 const VECKA_RE = /^(\d{4})-W(\d{2})$/;
 const SPOK_RE = /^[0-9,;]{1,400}$/; // spökbollen: «vinkelMilli,kraftMilli;…»
 const HAL_RE = /^[a-z][0-9]{1,2}$/;  // ett hål i parken: m1, b4, g9, r3 …
+// egna hål (s8): 24 tecken breda, 12–36 rader, bara skog, gräs, sand, vatten, räcke, svamp, sten, utslag och hål
+const BANA_RAD = /^[#.swLmoSO]{24}$/;
+function banaRen(k) {
+  if (!Array.isArray(k) || k.length < 12 || k.length > 36) return null;
+  const rader = k.map((r) => String(r ?? ''));
+  if (!rader.every((r) => BANA_RAD.test(r))) return null;
+  const s = rader.join('');
+  if (s.split('S').length !== 2 || s.split('O').length !== 2) return null;
+  // kanten runt banan är skog, så att bollen aldrig kan rulla ut
+  if (!/^#+$/.test(rader[0]) || !/^#+$/.test(rader[rader.length - 1]) || !rader.every((r) => r[0] === '#' && r[23] === '#')) return null;
+  return rader;
+}
+const MAX_BANOR = 30;  // per installation: den äldsta försvinner när en 31:a delas
 const MIN = 60e3, H = 3600e3, DAG = 24 * H;
 const MAX_VANNER = 30, INNE = 5 * MIN;
 const TB1 = 3 * DAG, TB2 = 7 * DAG, GLOM = 180 * DAG;
@@ -177,7 +190,7 @@ async function tillbaka(env, nu) {
   if (bort.length) await hub.glomToken(bort);
 }
 
-function landning(kod) {
+function landning(kod, bana = false) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-itunes-app" content="app-id=6846880556"><meta name="robots" content="noindex"><meta name="theme-color" content="#1b2a1f"><title>Puttering Pines</title>
 <style>html,body{height:100%;margin:0}body{background:#1b2a1f;color:#e9f0d0;font:17px/1.5 ui-rounded,'SF Pro Rounded',system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}
@@ -185,9 +198,9 @@ main{padding:32px 24px;max-width:360px}h1{font-size:30px;margin:0 0 8px;letter-s
 .kod{font:700 34px/1 ui-monospace,Menlo,monospace;letter-spacing:6px;color:#f2d34b;margin:0 0 28px;padding:14px 0;border:3px solid #4f8a3c;border-radius:10px;background:#22361f}
 a.knapp{display:block;background:#f2d34b;color:#1b2a1f;text-decoration:none;font-weight:800;padding:15px 20px;border-radius:12px;margin:0 0 18px;box-shadow:0 4px 0 #c46a2b}
 a.lank{color:#e9f0d0;font-size:15px;text-decoration-color:#c46a2b}</style></head><body><main>
-<h1>Puttering <b>Pines</b></h1><p>Play Puttering Pines with me</p>
+<h1>Puttering <b>Pines</b></h1><p>${bana ? 'Play the mini golf hole I built' : 'Play Puttering Pines with me'}</p>
 <div class="kod">${kod}</div>
-<a class="knapp" href="putteringpines://v/${kod}">Open Puttering Pines</a>
+<a class="knapp" href="putteringpines://${bana ? 'bana' : 'v'}/${kod}">Open Puttering Pines</a>
 <a class="lank" href="${APPSTORE}">Don't have the game? Get it on the App Store</a>
 </main></body></html>`;
 }
@@ -207,6 +220,16 @@ export default {
         const kod = sok.slice(3);
         if (!KOD_RE.test(kod)) return new Response('Not found\n', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
         return new Response(landning(kod), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+      }
+      if (sok.startsWith('/b/')) {
+        const kod = sok.slice(3);
+        if (!KOD_RE.test(kod)) return new Response('Not found\n', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+        return new Response(landning(kod, true), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+      }
+      if (sok === '/bana') {
+        const kod = url.searchParams.get('kod') || '';
+        if (!KOD_RE.test(kod)) return svar({ ok: false, fel: 'kod' }, 400);
+        return svar(await hub.banaHamta(kod, nu));
       }
       if (sok === '/vanner') {
         const id = url.searchParams.get('id') || '', dag = url.searchParams.get('dag') || '';
@@ -310,6 +333,11 @@ export default {
       if (r.push.length) ctx.waitUntil(rekordPush(env, r.namn, p.slag, p.hn, hal, r.push));
       return svar({ ok: true, rekord: r.rekord });
     }
+    if (sok === '/bana') {
+      const karta = banaRen(d.karta);
+      if (!karta) return svar({ ok: false, fel: 'karta' });
+      return svar(await hub.banaSpara(id, karta, heltal(d.slag, 1, 20), nu));
+    }
     if (sok === '/bort') return svar(await hub.bort(id));
     return svar({ ok: false, fel: 'okänd adress' }, 404);
   },
@@ -324,6 +352,8 @@ export default {
 // liga     (vecka, id, nr) = med i veckans turnering; nr = ordningen man kom in. Grupp = floor(plats i ordningen / 30),
 //          räknad bland dem som finns kvar (en borttagen installation lämnar ingen lucka).
 // ligadag  (id, dag) → vecka, poang, t: första resultatet per dag. Veckans poäng = summan.
+// rekord   (id, hal) → slag, spok, t: bästa resultatet per hål i parken (s5)
+// banor    kod (sex siffror) → id, karta (rader med \n), slag (skaparens bästa), t, spelad: egna hål (s8)
 export class Hub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -339,7 +369,9 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS ligadag (id TEXT NOT NULL, dag TEXT NOT NULL, vecka TEXT NOT NULL, poang INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, dag));
       CREATE INDEX IF NOT EXISTS ligadag_vecka ON ligadag (vecka, id);
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS rekord (id TEXT NOT NULL, hal TEXT NOT NULL, slag INTEGER NOT NULL, spok TEXT, t INTEGER NOT NULL, PRIMARY KEY (id, hal));`);
+      CREATE TABLE IF NOT EXISTS rekord (id TEXT NOT NULL, hal TEXT NOT NULL, slag INTEGER NOT NULL, spok TEXT, t INTEGER NOT NULL, PRIMARY KEY (id, hal));
+      CREATE TABLE IF NOT EXISTS banor (kod TEXT PRIMARY KEY, id TEXT NOT NULL, karta TEXT NOT NULL, slag INTEGER NOT NULL, t INTEGER NOT NULL, spelad INTEGER NOT NULL DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS banor_id ON banor (id, t);`);
     // äldre tabell (från Quillmoor-kopian): lägg till kolumnerna som saknas
     const finns = new Set(this.rader('PRAGMA table_info(spelare)').map((c) => c.name));
     for (const [k, typ] of [['slag', 'INTEGER'], ['par', 'INTEGER'], ['poang', 'INTEGER'], ['spok', 'TEXT'], ['rpush', 'TEXT']]) if (!finns.has(k)) this.sql.exec(`ALTER TABLE spelare ADD COLUMN ${k} ${typ}`);
@@ -485,8 +517,28 @@ export class Hub extends DurableObject {
     const r = this.rad('SELECT kod FROM spelare WHERE id = ?', id);
     if (r) { this.sql.exec('DELETE FROM vanner WHERE a = ? OR b = ?', r.kod, r.kod); this.sql.exec('DELETE FROM spelare WHERE id = ?', id); }
     this.sql.exec('DELETE FROM liga WHERE id = ?', id); this.sql.exec('DELETE FROM ligadag WHERE id = ?', id);
-    this.sql.exec('DELETE FROM rekord WHERE id = ?', id);
+    this.sql.exec('DELETE FROM rekord WHERE id = ?', id); this.sql.exec('DELETE FROM banor WHERE id = ?', id);
     return { ok: true };
+  }
+  // egna hål: samma karta från samma spelare får samma kod; högst MAX_BANOR per spelare
+  banaSpara(id, karta, slag, nu) {
+    const jag = this.jag(id, nu);
+    if (!jag) return { ok: false, fel: 'id' };
+    const k = karta.join('\n'), fanns = this.rad('SELECT kod FROM banor WHERE id = ? AND karta = ?', id, k);
+    if (fanns) { this.sql.exec('UPDATE banor SET slag = MIN(slag, ?) WHERE kod = ?', slag, fanns.kod); return { ok: true, kod: fanns.kod }; }
+    const b = new Uint32Array(1); let kod = null;
+    for (let i = 0; i < 200 && !kod; i++) { crypto.getRandomValues(b); const c = String(100000 + (b[0] % 900000)); if (!this.rad('SELECT 1 AS x FROM banor WHERE kod = ?', c)) kod = c; }
+    if (!kod) return { ok: false, fel: 'full' };
+    this.sql.exec('INSERT INTO banor (kod, id, karta, slag, t) VALUES (?, ?, ?, ?, ?)', kod, id, k, slag, nu);
+    const n = this.rad('SELECT COUNT(*) AS n FROM banor WHERE id = ?', id).n;
+    if (n > MAX_BANOR) this.sql.exec('DELETE FROM banor WHERE kod IN (SELECT kod FROM banor WHERE id = ? ORDER BY t LIMIT ?)', id, n - MAX_BANOR);
+    return { ok: true, kod };
+  }
+  banaHamta(kod) {
+    const r = this.rad('SELECT b.karta, b.slag, s.namn FROM banor b LEFT JOIN spelare s ON s.id = b.id WHERE b.kod = ?', kod);
+    if (!r) return { ok: false, fel: 'kod' };
+    this.sql.exec('UPDATE banor SET spelad = spelad + 1 WHERE kod = ?', kod);
+    return { ok: true, kod, karta: r.karta.split('\n'), slag: r.slag, namn: r.namn || 'Ranger' };
   }
   glomToken(tokens) { for (const t of tokens) this.sql.exec('UPDATE spelare SET token = NULL WHERE token = ?', t); }
   // installationer som varit tysta i ett halvår glöms helt (vi sparar inte mer än funktionen kräver),
@@ -497,6 +549,7 @@ export class Hub extends DurableObject {
     this.sql.exec('DELETE FROM liga WHERE id IN (SELECT id FROM spelare WHERE sedd < ?)', nu - GLOM);
     this.sql.exec('DELETE FROM ligadag WHERE id IN (SELECT id FROM spelare WHERE sedd < ?)', nu - GLOM);
     this.sql.exec('DELETE FROM rekord WHERE id IN (SELECT id FROM spelare WHERE sedd < ?)', nu - GLOM);
+    this.sql.exec('DELETE FROM banor WHERE id IN (SELECT id FROM spelare WHERE sedd < ?)', nu - GLOM);
     this.sql.exec('DELETE FROM vanner WHERE a IN (SELECT kod FROM spelare WHERE sedd < ?) OR b IN (SELECT kod FROM spelare WHERE sedd < ?)', nu - GLOM, nu - GLOM);
     this.sql.exec('DELETE FROM spelare WHERE sedd < ?', nu - GLOM);
   }

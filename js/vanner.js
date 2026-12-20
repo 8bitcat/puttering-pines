@@ -25,6 +25,8 @@
 //                                    Servern sparar bara en förbättring och pushar kompisar vars rekord just slogs.
 //   await vanner.rekord(hal)         kompisarnas bästa på hålet: → { kod, namn, slag, spok } (den bästa) | null
 //   vanner.rekordCachad(hal)         samma sak ur localStorage, utan nätanrop (eller null)
+//   await vanner.banaSpara({ karta, slag }) → { ok, kod }   ett eget hål (s8): samma karta ger samma kod
+//   await vanner.banaHamta(kod)      → { ok, kod, karta, slag, namn } | { ok:false, fel:'kod'|'nat' }
 //   vanner.vecka(dag?, bak?)         ISO-veckan «2026-W51» för ett datum (i dag om utelämnat), bak = veckor bakåt
 //   vanner.delaLank()                https://putteringpines.8bitcat.io/v/<kod>, eller null utan kod
 //   vanner.kodUrLank(text)           sex siffror ur «putteringpines://v/123456», en https-länk eller inskriven text, annars null
@@ -153,6 +155,22 @@ export const vanner = {
       skriv('rekord', JSON.stringify(c));
       return b;
     } catch { return null; }
+  },
+  // ---- egna hål (s8): spara kartan → sexsiffrig kod, hämta en väns hål med koden
+  async banaSpara({ karta, slag }) {
+    try {
+      let j = await anrop('POST', '/bana', { id: this.id(), karta, slag });
+      if (j && j.fel === 'id' && (await this.reg())) j = await anrop('POST', '/bana', { id: this.id(), karta, slag });
+      return j && j.ok ? { ok: true, kod: j.kod } : { ok: false, fel: j ? String(j.fel || 'karta') : 'nat' };
+    } catch { return { ok: false, fel: 'nat' }; }
+  },
+  async banaHamta(kod) {
+    try {
+      kod = siffror(kod);
+      if (kod.length !== 6) return { ok: false, fel: 'kod' };
+      const j = await anrop('GET', `/bana?kod=${kod}`);
+      return j && j.ok && Array.isArray(j.karta) ? { ok: true, kod, karta: j.karta, slag: j.slag, namn: String(j.namn || 'Ranger') } : { ok: false, fel: j ? String(j.fel || 'kod') : 'nat' };
+    } catch { return { ok: false, fel: 'nat' }; }
   },
   rekordCachad(hal) { const c = lasJson('rekord'); return (c && c[hal]) || null; },
 

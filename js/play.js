@@ -45,8 +45,8 @@ export function startHole(hole, opts = {}) {
   P = {
     hole, C, baked, z, ball: newBall(C), opts, shots: [], acc: 0, trail: [], aim: null, done: false, cheer: 0, ev: [],
     spect: spectators(C), squish: new Map(), flagUp: 0, sparks: [], camY: null, intro: 1.6, tip: hole.new && !S.seen['new_' + hole.id] ? hole.new : null,
-    club: opts.daily || opts.party ? 'putter' : S.club, skin: opts.party?.skin || S.ball, ghost: null, shotIx: 0, t0: G.t, picked: false,
-    tr: { hit: {}, wood: 0, sand: false, water: false, reed: false }, chal: opts.daily || opts.party ? null : challenges(C),
+    club: opts.daily || opts.party || opts.egen ? 'putter' : S.club, skin: opts.party?.skin || S.ball, ghost: null, shotIx: 0, t0: G.t, picked: false,
+    tr: { hit: {}, wood: 0, sand: false, water: false, reed: false }, chal: opts.daily || opts.party || opts.egen ? null : challenges(C),
   };
   if (opts.ghost?.shots?.length) P.ghost = { name: opts.ghost.name, shots: opts.ghost.shots, ball: newBall(C), trail: [], sunkAt: 0 };
   G.go('play');

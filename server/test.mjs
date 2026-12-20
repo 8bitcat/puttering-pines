@@ -136,6 +136,21 @@ try {
   check((await get(`/rekord?id=${A.id}&hal=DROP`)).status === 400, 'GET /rekord med trasigt hål nekas');
   check((await get(`/rekord?id=${A.id}&hal=b9`)).rader.length === 0, 'GET /rekord på ett hål ingen spelat: tom lista');
 
+  // ---- egna hål (s8): spara en karta, få en kod, hämta den
+  const KARTA = ['########################', '########################', ...Array(8).fill('###..................###'), '###....S......m...O..###', ...Array(3).fill('###..wwww.....LL.....###'), '########################', '########################'];
+  const e1 = await post('/bana', { id: A.id, karta: KARTA, slag: 3 });
+  check(e1.ok && /^\d{6}$/.test(e1.kod || ''), `/bana: A delar ett eget hål och får koden ${e1.kod}`);
+  check(e1.kod && (await post('/bana', { id: A.id, karta: KARTA, slag: 2 })).kod === e1.kod, 'samma karta igen: samma kod');
+  const e2 = await get(`/bana?kod=${e1.kod}`);
+  check(e2.ok && e2.karta?.join('') === KARTA.join('') && e2.slag === 2 && e2.namn === 'Foggy Owl', `GET /bana: kartan, skaparens bästa (2) och namnet («${e2.namn}»)`);
+  check((await post('/bana', { id: A.id, karta: KARTA.map((r) => r.replace('O', '.')), slag: 3 })).fel === 'karta', 'karta utan hål nekas');
+  check((await post('/bana', { id: A.id, karta: KARTA.map((r, i) => (i === 5 ? '.' + r.slice(1) : r)), slag: 3 })).fel === 'karta', 'karta med öppen kant nekas');
+  check((await post('/bana', { id: A.id, karta: KARTA.map((r, i) => (i === 5 ? r.replace('..', 'RX') : r)), slag: 3 })).fel === 'karta', 'okända tecken nekas');
+  check((await post('/bana', { id: 'ej-registrerad-0000000000', karta: KARTA, slag: 3 })).fel === 'id', 'oregistrerad installation: fel id');
+  check((await get('/bana?kod=000001')).fel === 'kod', 'okänd kod: fel kod');
+  const lb = await fetch(`${URL_}/b/${e1.kod}`), lbt = await lb.text();
+  check(lb.status === 200 && lbt.includes(`putteringpines://bana/${e1.kod}`) && lbt.includes('hole I built'), 'GET /b/<kod>: landningssida som öppnar hålet i spelet');
+
   // ---- veckoturneringen ----
   const la = await liga(A);
   const ra = la.rader?.find((x) => x.jag);

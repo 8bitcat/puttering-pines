@@ -22,6 +22,9 @@ JSON in och ut. CORS släpper in `capacitor://localhost`, `https://putteringpine
 | `GET /liga?id=&vecka=` | | `{ vecka, grupp, slut, rader:[{ kod, namn, poang, dagar, jag }], plats }` |
 | `POST /hal` | `{ id, hal, slag, spok, hn:[en, sv] }` – mitt bästa på ett av parkens hål (`hal` = `m3`, `r9` …) | `{ ok, rekord }` (`rekord` = det var en förbättring och sparades) |
 | `GET /rekord?id=&hal=` | | `{ ok, rader:[{ kod, namn, slag, spok }] }` – kompisarnas bästa på hålet, bäst först, högst 30 |
+| `POST /bana` | `{ id, karta:[rader], slag }` – ett eget hål som sänkts i provrundan | `{ ok, kod }` (sex siffror; samma karta ger samma kod) |
+| `GET /bana?kod=` | | `{ ok, kod, karta, slag, namn }` – hålet och byggarens smeknamn, eller `fel:'kod'` |
+| `GET /b/<kod>` | | landningssida för ett delat hål → `putteringpines://bana/<kod>` + App Store-länk |
 | `POST /bort` | `{ id }` | `{ ok }` – tar bort allt om installationen |
 | `GET /v/<kod>` | | landningssida (skogsfärger, «Play Puttering Pines with me») med «Open Puttering Pines» → `putteringpines://v/<kod>` + App Store-länk |
 | `GET /` | | 200, en rad text |
@@ -58,6 +61,9 @@ JSON in och ut. CORS släpper in `capacitor://localhost`, `https://putteringpine
   - `rader` = gruppens spelare, sorterade på poäng, sedan antal dagar, sedan den som nådde poängen först.
     `plats` = min plats (1-baserad). Inte med den veckan → `{ vecka, grupp:null, slut, rader:[], plats:null }`.
     Okänt id → samma sak plus `ok:false, fel:'id'`.
+- **`/bana`** – egna hål. `karta` är 12–36 rader med exakt 24 tecken ur `#.swLmoSO`, ett `S` och ett `O`, och kanten
+  är skog (`#`). Annat → 400 `fel:'karta'`. `slag` kläms till 1–20. Högst 30 hål per installation (`fel:'full'`).
+  Ingen fritext: hålet visas som «<smeknamn>s hål». `spelad` räknas upp vid varje `GET`.
 
 ## Push
 
@@ -95,7 +101,7 @@ som förut. Om ingen använder appen en timme körs inget, och då behövs inte 
 En rad per installation: id, kod, smeknamn, språk, tidszon, pushkod, rang, streak, senaste dagens resultat
 (dag, slag, par, poäng, spökboll, tid), när appen senast hördes av och bokföring för pushen (datum för senaste
 kompispush, hur många kom tillbaka-push som gått). Plus kompisparen (två koder) och veckoturneringen (vecka, ordning
-man kom in, poäng per dag) och bästa resultat per hål i parken (slag, spökboll, tid). Inget annat: ingen e-post, inget riktigt namn, ingen IP-adress, ingen plats.
+man kom in, poäng per dag), bästa resultat per hål i parken (slag, spökboll, tid) och egna hål (karta, slag, tid). Inget annat: ingen e-post, inget riktigt namn, ingen IP-adress, ingen plats.
 
 En installation som varit tyst i 180 dagar tas bort helt, ligorna efter ~5 veckor (cronen). `POST /bort { id }` tar
 bort allt direkt. Senaste körningen av det schemalagda jobbet ligger i tabellen `meta`.

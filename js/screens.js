@@ -21,6 +21,7 @@ import { isWinter } from './winter.js';
 import { CH_CONES, chMask, chBox } from './utmaning.js';
 import { registerParty, party, endParty } from './sallskap.js';
 import { registerBy, byOpen, byBuilt, byCanBuild, villageHit, BYGGEN } from './by.js';
+import { registerEgen } from './egen.js';
 
 const openUrl = (u) => { try { window.open(u, '_blank'); } catch { /* ok */ } };
 function countdown() { const d = new Date(), m = new Date(d); m.setHours(24, 0, 0, 0); const s = Math.max(0, Math.floor((m - d) / 1000)); const p = (n) => String(n).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; }
@@ -224,7 +225,7 @@ export function drawMap(c) {
   const gt = goal.kind === 'repair' ? (goal.need > 0 ? L(['Next: {0} more pinecones to repair {1}', 'Nästa: {0} kottar till för att laga {1}'], goal.need, L(AREAS[goal.area].name)) : L(['You can repair {0} now!', 'Du kan laga {0} nu!'], L(AREAS[goal.area].name))) : goal.kind === 'finish' ? L(['Next: finish {0} ({1} holes left)', 'Nästa: klara {0} ({1} hål kvar)'], L(AREAS[goal.area].name), goal.left) : L(['The moss folk are building the next part.', 'Mossfolket bygger nästa del.']);
   panel(c, x, y0, w, 18, 'birch'); text(c, gt, V.W / 2, y0 + 5, { align: 'c', color: PAL.for1 });
   const ly = y0 + 22, cardH = 74;
-  const off = scroll(c, 'map', x, ly, w, V.H - V.bot - ly - 4, AREA_ORDER.length * (cardH + 6));
+  const off = scroll(c, 'map', x, ly, w, V.H - V.bot - ly - 4, (AREA_ORDER.length + 1) * (cardH + 6));
   AREA_ORDER.forEach((a, i) => {
     const yy = ly + i * (cardH + 6) - off, A = AREAS[a], st = areaState(a);
     if (yy > V.H || yy + cardH < ly) return;
@@ -252,7 +253,32 @@ export function drawMap(c) {
     }
     hit(x, yy, w, cardH - 28, () => { if (st === 'open') G.show('area', a); else if (st === 'repair') doRepair(a); else say1(L(A.blurb)); });
   });
+  // sist: bygg ett eget hål och spela vännernas (s8)
+  {
+    const yy = ly + AREA_ORDER.length * (cardH + 6) - off;
+    if (yy < V.H && yy + cardH > ly) {
+      panel(c, x, yy, w, cardH, 'birch');
+      egenBild(c, x + 4, yy + 4, 70, cardH - 8);
+      const tx = x + 80, tw = w - 86, hw = Math.floor((tw - 4) / 2);
+      text(c, L(['Build your own hole', 'Bygg ett eget hål']), tx, yy + 6, { color: PAL.wd3 });
+      para(c, L(['Share it with friends as a code', 'Dela det med kompisarna som en kod']), tx, yy + 18, tw, { color: PAL.for1 });
+      button(c, tx, yy + cardH - 26, hw, 20, L(['Build', 'Bygg']), () => G.show('egen'), { kind: 'gold', icon: 'hammer' });
+      button(c, tx + hw + 4, yy + cardH - 26, hw, 20, L(['Code', 'Kod']), () => G.show('egenKod'), { kind: 'cream', icon: 'friends' });
+      anchor('egenBygg', tx, yy + cardH - 26, hw, 20); anchor('egenKodKnapp', tx + hw + 4, yy + cardH - 26, hw, 20);
+    }
+  }
   endScroll(c);
+}
+// kartbilden till «Bygg ett eget hål»: spelarens eget rutnät i miniatyr
+function egenBild(c, x, y, w, h) {
+  rect(c, x, y, w, h, PAL.for2);
+  const k = S.egen?.karta, s = 3, ox = x + Math.floor((w - 18 * s) / 2), oy = y + Math.floor((h - 22 * s) / 2);
+  const col = { '.': PAL.gr2, '#': PAL.for3, L: PAL.wd1, m: PAL.rd1, w: PAL.wa2, s: PAL.sa1, o: PAL.st1, S: PAL.cr0, O: PAL.ink };
+  for (let j = 0; j < 22; j++) for (let i = 0; i < 18; i++) {
+    const ch = k ? k[2 + j]?.[3 + i] : (i > 1 && i < 16 && j > 1 && j < 20 ? (i === 9 && j === 4 ? 'O' : i === 9 && j === 17 ? 'S' : j === 11 && i > 4 && i < 13 ? 'L' : '.') : '#');
+    rect(c, ox + i * s, oy + j * s, s, s, col[ch] || PAL.gr2);
+  }
+  rect(c, x - 1, y - 1, w + 2, 1, '#2a160a'); rect(c, x - 1, y + h, w + 2, 1, '#2a160a'); rect(c, x - 1, y, 1, h, '#2a160a'); rect(c, x + w, y, 1, h, '#2a160a');
 }
 function doRepair(a) {
   const A = AREAS[a];
@@ -274,6 +300,7 @@ function doRepair(a) {
 export const M = {};
 registerParty(M);
 registerBy(M);
+registerEgen(M);
 // ---------- kottarna flyger till räknaren (startskärmen och spelskärmen anmäler G.anchor.cones) ----------
 const FLY = 0.75;
 export function flyCones(n, x, y) { if (n > 0) G.fly = { n, x, y, t: G.t }; }

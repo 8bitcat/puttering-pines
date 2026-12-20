@@ -129,7 +129,7 @@ function boot() {
   // djuplänk putteringpines://v/<kod> lägger till en kompis
   try {
     const App = window.Capacitor?.Plugins?.App;
-    App?.addListener?.('appUrlOpen', async (e) => { const k = vanner.kodUrLank?.(e?.url || ''); if (!k) return; const res = await vanner.laggTill(k); if (res?.ok) { say1(L(['Friend added!', 'Kompis tillagd!'])); G.show('friends'); } });
+    App?.addListener?.('appUrlOpen', async (e) => { const bm = String(e?.url || '').match(/\/(?:bana|b)\/(\d{6})(?!\d)/); if (bm) { if (G.screen !== 'play') { const { hamtaKod } = await import('./egen.js'); hamtaKod(bm[1]); } return; } const k = vanner.kodUrLank?.(e?.url || ''); if (!k) return; const res = await vanner.laggTill(k); if (res?.ok) { say1(L(['Friend added!', 'Kompis tillagd!'])); G.show('friends'); } });
   } catch { /* ok */ }
 }
 boot();

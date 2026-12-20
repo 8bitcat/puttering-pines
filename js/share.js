@@ -62,6 +62,8 @@ export async function shareResult(r) {
   // annars (och om bilden inte gick): texten + länken via flerspel8 (delningsruta eller kopierad länk)
   try { return (await dela(msg)) !== 'avbruten'; } catch { return false; }
 }
+// en färdig text (egna hål, s8): delningsrutan eller kopierad text
+export async function shareMsg(msg) { try { return (await dela(msg)) !== 'avbruten'; } catch { return false; } }
 // «Bjud in en vän»: koden i texten, App Store-länken som länk (vännen skriver in koden under Kompisar)
 export async function shareInvite(code) {
   const msg = L(['Race my ghost ball on today\'s hole in Pine Putt! My ranger code: {0}', 'Tävla mot min spökboll på dagens hål i Pine Putt! Min banvaktskod: {0}'], code);
