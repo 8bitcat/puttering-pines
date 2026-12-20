@@ -13,6 +13,10 @@
 // Ruinen: P ↔ Q och X ↔ Y är portaler (bollen går in i den ena och kommer ut ur den andra med samma fart och riktning).
 //   N E U W  studssteg (trappsteg) som stiger mot norr, öster, söder (U = ned på skärmen) och väster: rullar bollen
 //   uppför trappan studsar den upp en nivå med minst STEP_V i trappans riktning; nedför hoppar den ner och får lite fart.
+// Dimkärret: k  vass (kaveldun) som bromsar bollen hårt (inte lika hårt som sand). Spängerna är = över w.
+//   fog: [[x, y, r]] dimbankar (rutor) – bara utseende, fysiken bryr sig inte.
+// Grantoppen: wind: { a, s } vind i riktningen a (radianer, 0 = höger, π/2 = ned) med styrkan s px/s² (svagare än
+//   friktionen, så en boll stannar alltid). Vinden knuffar en rullande boll överallt på banan.
 
 export const TILE = 8;
 export const R = 2.5;                 // bollens radie
@@ -25,7 +29,7 @@ const ICE_FR = 35;   // vinterparkens is (sanden i dagens hål 24 dec–6 jan): 
 const PORTAL_PAIR = { P: 'Q', Q: 'P', X: 'Y', Y: 'X' };
 const STEPS = { N: [0, -1], E: [1, 0], U: [0, 1], W: [-1, 0] };
 export const STEP_V = 175;
-const FRICTION = { P: 120, Q: 120, X: 120, Y: 120, N: 125, E: 125, U: 125, W: 125,  '.': 120, S: 120, O: 120, s: 560, '=': 135, '>': 120, '<': 120, '^': 120, v: 120, T: 120, o: 120, m: 120, '1': 120, '2': 120, '3': 120, '4': 120 };
+const FRICTION = { P: 120, Q: 120, X: 120, Y: 120, N: 125, E: 125, U: 125, W: 125,  '.': 120, S: 120, O: 120, s: 560, k: 330, '=': 135, '>': 120, '<': 120, '^': 120, v: 120, T: 120, o: 120, m: 120, '1': 120, '2': 120, '3': 120, '4': 120 };
 const SLOPE = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], v: [0, 1] };
 const SLOPE_A = 95;
 const REST = { wood: 0.72, stone: 0.82, tree: 0.6, mush: 1.0, spin: 0.85 };
@@ -45,7 +49,7 @@ export function compile(hole) {
   const map = hole.map.map((r) => r.replace(/\r/g, ''));
   const rows = map.length, cols = Math.max(...map.map((r) => r.length));
   const at = (x, y) => (y < 0 || y >= rows || x < 0 || x >= cols ? '#' : map[y][x] ?? '#');
-  const C = { ice: !!hole.winter, hole, cols, rows, w: cols * TILE, h: rows * TILE, at, segs: [], circles: [], mouths: {}, tunnels: [], portals: [], spins: [], slides: [], tee: null, cup: null, grid: null };
+  const C = { ice: !!hole.winter, wind: hole.wind ? { x: Math.cos(hole.wind.a) * hole.wind.s, y: Math.sin(hole.wind.a) * hole.wind.s, a: hole.wind.a, s: hole.wind.s } : null, fog: hole.fog || null, hole, cols, rows, w: cols * TILE, h: rows * TILE, at, segs: [], circles: [], mouths: {}, tunnels: [], portals: [], spins: [], slides: [], tee: null, cup: null, grid: null };
   const pts = {};
   const seg = (x1, y1, x2, y2, mat) => C.segs.push({ x1, y1, x2, y2, mat });
   // raka kanter: varje solid ruta (och den solida halvan av ett snett hörn) mot en öppen granne
@@ -188,6 +192,8 @@ export function step(C, b, o = {}, ev = null) {
   // backe
   const sl = SLOPE[ch];
   if (sl) { const a = SLOPE_A * (o.slope ?? 1); b.vx += sl[0] * a * DT; b.vy += sl[1] * a * DT; }
+  // vinden på Grantoppen
+  if (C.wind) { b.vx += C.wind.x * DT; b.vy += C.wind.y * DT; }
   // studssteget: uppför trappan skjuts bollen upp en nivå, från fel håll studsar den mot kanten
   const stp = STEPS[ch], stKey = stp ? Math.floor(b.x / TILE) + ',' + Math.floor(b.y / TILE) : null;
   if (stp && b.stepOn !== stKey) {
@@ -229,7 +235,7 @@ export function step(C, b, o = {}, ev = null) {
   if (isSolid(now) || b.x < 0 || b.y < 0 || b.x > C.w || b.y > C.h) { b.x = b.safe.x; b.y = b.safe.y; b.vx *= -0.3; b.vy *= -0.3; ev?.push({ t: 'out' }); }
   else if (!isDiag(now)) { b.safe.x = b.x; b.safe.y = b.y; }
   // sand och bro (för ljudet: när bollen kommer in på dem)
-  if (now !== b.lastCh) { if (now === 's' && sp > 30 && !C.ice) ev?.push({ t: 'sand' }); if (now === '=' && sp > 30) ev?.push({ t: 'bridge' }); b.lastCh = now; }
+  if (now !== b.lastCh) { if (now === 's' && sp > 30 && !C.ice) ev?.push({ t: 'sand' }); if (now === '=' && sp > 30) ev?.push({ t: 'bridge' }); if (now === 'k') ev?.push({ t: 'reed', x: b.x, y: b.y, v: sp }); b.lastCh = now; }
   // vatten: ett straffslag och tillbaka dit slaget gjordes
   if (now === 'w') { ev?.push({ t: 'water', x: b.x, y: b.y }); b.strokes++; b.x = b.from.x; b.y = b.from.y; b.vx = b.vy = 0; b.moving = false; ev?.push({ t: 'stop' }); return; }
   // stammarna

@@ -8,7 +8,7 @@ import { L } from './i18n.js';
 import { S, persist } from './state.js';
 import { play, music } from './sound.js';
 import { compile, newBall, shoot, step, DT, TILE, packShot, unpackShot, MAX_STROKES, cloneBall } from './golf.js';
-import { bake, drawLive, spectators, playBox, railW } from './course.js';
+import { bake, drawLive, drawWeather, spectators, playBox, railW } from './course.js';
 import { drawSpectators as drawMossFolk, drawRanger, drawMossGuide, drawMoss } from './folk.js';
 import { clubFx, CLUBS } from './data.js';
 import { winterize, drawSnow, drawLantern } from './winter.js';
@@ -46,7 +46,7 @@ export function startHole(hole, opts = {}) {
     hole, C, baked, z, ball: newBall(C), opts, shots: [], acc: 0, trail: [], aim: null, done: false, cheer: 0, ev: [],
     spect: spectators(C), squish: new Map(), flagUp: 0, sparks: [], camY: null, intro: 1.6, tip: hole.new && !S.seen['new_' + hole.id] ? hole.new : null,
     club: opts.daily || opts.party ? 'putter' : S.club, skin: opts.party?.skin || S.ball, ghost: null, shotIx: 0, t0: G.t, picked: false,
-    tr: { hit: {}, wood: 0, sand: false, water: false }, chal: opts.daily || opts.party ? null : challenges(C),
+    tr: { hit: {}, wood: 0, sand: false, water: false, reed: false }, chal: opts.daily || opts.party ? null : challenges(C),
   };
   if (opts.ghost?.shots?.length) P.ghost = { name: opts.ghost.name, shots: opts.ghost.shots, ball: newBall(C), trail: [], sunkAt: 0 };
   G.go('play');
@@ -70,6 +70,7 @@ function events(ev, ghost = false) {
     if (e.t === 'wood' || e.t === 'stone' || e.t === 'mush' || e.t === 'spin' || e.t === 'tree' || e.t === 'portal' || e.t === 'step') { P.tr.hit[e.t] = true; if (e.t === 'wood') P.tr.wood++; }
     else if (e.t === 'sand') P.tr.sand = true;
     else if (e.t === 'water') P.tr.water = true;
+    else if (e.t === 'reed') P.tr.reed = true;
     const v = Math.min(1, (e.v || 60) / 220);
     if (e.t === 'wood' || e.t === 'tree') play('studs_tra', 0.35 + v * 0.65, 0.9 + Math.random() * 0.2);
     else if (e.t === 'stone' || e.t === 'spin') play('studs_sten', 0.35 + v * 0.65, 0.9 + Math.random() * 0.2);
@@ -77,6 +78,7 @@ function events(ev, ghost = false) {
     else if (e.t === 'water') { play('vatten'); say1(L(['Splash! +1 stroke, back to where you putted.', 'Plask! +1 slag, tillbaka dit du slog.']), 'bad'); const sw = P.swing, dx = sw ? e.x - sw.x : 0, dy = sw ? e.y - sw.y : 0, dl = Math.hypot(dx, dy) || 1, px = e.x + (dx / dl) * 4, py = e.y + (dy / dl) * 4; splash(px, py); P.plask = { t: G.t, x: px, y: py }; }
     else if (e.t === 'sand') play('sand', 0.7);
     else if (e.t === 'bridge') play('bro', 0.6);
+    else if (e.t === 'reed') { if (e.v > 30) play('sand', 0.45, 1.35); for (let i = 0; i < 5; i++) P.sparks.push({ x: e.x, y: e.y, vx: (i - 2) * 14, vy: -30 - (i % 2) * 14, t: G.t, col: i % 2 ? PAL.gr3 : '#6a4026', life: 0.3 }); }
     else if (e.t === 'tunnel') play('stam', 0.8);
     else if (e.t === 'portal') { play('upplast', 0.5, 1.4); portalFx(e.x, e.y); portalFx(e.x2, e.y2); }
     else if (e.t === 'step') play('studsplatta', 0.45, 1.25);
@@ -245,6 +247,7 @@ export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans eg
   P.sparks = P.sparks.filter((s) => G.t - s.t < s.life);
   for (const s of P.sparks) { const k = G.t - s.t; rect(c, sx(s.x + s.vx * k), sy(s.y + s.vy * k + 60 * k * k), 2, 2, s.col); }
   if (C.hole.winter) drawSnow(c, WW, WH, G.t);
+  if (C.fog || C.wind) drawWeather(c, C, ox, oy, z, G.t, b.sunk ? null : b, WW, WH);
   // siktet
   aimInput(c, sx, sy, topH, botH, z, k);
   // texterna ovanpå banan ritas på gränssnittets duk (samma pixelstorlek som resten av texten)
@@ -365,6 +368,15 @@ function hud(c, topH, botH) {
   icon(c, 'kotte', sx - 40, V.top + 3 + bump);
   text(c, String(shownC), sx, V.top + 8 + bump, { align: 'r', color: PAL.au0, shadow: PAL.wd4 });
   (G.anchor ||= {}).cones = { x: sx - 40, y: V.top + 3, w: 16, h: 16 };
+  // vinden på Grantoppen: pil, ord och styrka under skylten
+  if (P.C.wind) {
+    const wx = x + 4, wy = V.top + 31, wa = P.C.wind.a + Math.sin(G.t * 3) * 0.08, n = P.C.wind.s < 33 ? 1 : P.C.wind.s < 40 ? 2 : 3;
+    rect(c, wx, wy, 62, 13, 'rgba(13,22,15,0.6)');
+    for (let k = -4; k <= 4; k++) rect(c, wx + 8 + Math.cos(wa) * k, wy + 6 + Math.sin(wa) * k, 1, 1, PAL.cr0);
+    for (const s of [-1, 1]) for (let k = 1; k <= 3; k++) rect(c, wx + 8 + Math.cos(wa) * 4 - Math.cos(wa + s * 0.7) * k, wy + 6 + Math.sin(wa) * 4 - Math.sin(wa + s * 0.7) * k, 1, 1, PAL.cr0);
+    text(c, L(['Wind', 'Vind']), wx + 16, wy + 3, { color: PAL.cr0 });
+    for (let i = 0; i < 3; i++) rect(c, wx + 48 + i * 4, wy + 10 - (i + 1) * 2, 3, (i + 1) * 2, i < n ? PAL.au1 : 'rgba(246,248,230,0.25)');
+  }
   if (P.ghost) { const gs = P.ghost.ball.sunk ? P.ghost.ball.strokes : null; text(c, L(['Ghost {0}: {1}', 'Spöke {0}: {1}'], P.ghost.name, gs ?? '…'), sx - 46, V.top + 16, { align: 'r', color: '#d8d2ff' }); }
   // nederst: klubba, kraft och meny
   const by = V.H - V.bot - 40;

@@ -652,7 +652,7 @@ const VIG = {
       for (let i = 0; i < 14; i++) { const hh = hash2(i, 4, 11); rock(g, 12 + (hh % 24), h - 14 - ((hh >>> 8) % 12), 4 + (hh % 4), 3 + (hh % 3), false); }
     }
   },
-  marsh(g, w, h) {
+  marsh(g, w, h, broken) {
     vgrad(g, 0, 0, w, 30, [[0, '#8cb8b4'], [1, '#d8e6d0']]);
     // döda träd långt bort i dimman
     for (const [x, ht] of [[14, 14], [46, 18], [60, 10]]) { rect(g, x, 30 - ht, 1, ht, '#7a948a'); px(g, x - 1, 30 - ht + 3, '#7a948a'); px(g, x + 1, 30 - ht + 5, '#7a948a'); px(g, x + 2, 30 - ht + 4, '#7a948a'); }
@@ -666,9 +666,13 @@ const VIG = {
     for (let i = 0; i < 9; i++) { const x = 20 + i * 6, y = h - 4 - i * 3; rect(g, x, y, 7, 2, PAL.wd1); rect(g, x, y, 7, 1, PAL.wd0); rect(g, x + 1, y + 2, 1, 2, PAL.wd3); rect(g, x + 5, y + 2, 1, 2, PAL.wd3); }
     // kaveldun
     for (let i = 0; i < 7; i++) { const x = 3 + i * 3 + (i > 3 ? 44 : 0), ht = 8 + (i % 3) * 3; rect(g, x, h - ht, 1, ht, '#4a7a3a'); rect(g, x, h - ht - 3, 1, 3, '#6a4026'); px(g, x + 1, h - ht + 2, '#5a8a44'); }
+    if (broken) {   // spången har sjunkit: plankor som sticker upp ur vattnet
+      for (let i = 3; i < 7; i++) { const x = 20 + i * 6, y = h - 4 - i * 3; rect(g, x - 1, y - 1, 9, 5, '#3f6e6a'); rect(g, x + (i % 2) * 3, y + 1, 3, 1, PAL.wd2); }
+      for (let i = 0; i < 3; i++) { rect(g, 40 + i * 5, h - 22 + i * 2, 1, 4, PAL.wd3); }
+    }
     veil(g, 0, 26, w, 14, '#e8f0e4', (p) => 0.5 * (1 - Math.abs(p - 0.4) * 2));
   },
-  peak(g, w, h) {
+  peak(g, w, h, broken) {
     vgrad(g, 0, 0, w, 34, [[0, '#5a8ac4'], [1, '#d4e6f2']]);
     const mtn = (cx, top, sp, base, c1, c2) => { for (let x = 0; x < w; x++) { const y0 = Math.round(top + Math.abs(x - cx) * sp); for (let y = y0; y < base; y++) px(g, x, y, y < y0 + 5 + (hash2(x, 1, 2) % 2) ? PAL.white : x < cx ? c1 : c2); } };
     mtn(20, 10, 0.9, h, '#7a8aa8', '#5a6a88');
@@ -677,6 +681,10 @@ const VIG = {
     veil(g, 0, 30, w, 10, '#e8f0f8', (p) => 0.5 * (1 - p));
     treeline(g, w, h - 6, { dk: '#1f4a3a', md: '#2a5e46', lt: '#3a7452', snow: '#f0f6fa' }, 10, 18, 6, 15);
     vgrad(g, 0, h - 6, w, 6, [[0, '#e8f0f4'], [1, '#c8d8e4']]);
+    if (broken) {   // en fallen gran tvärs över stigen
+      for (let i = 0; i < 34; i++) { const x = 14 + i, y = h - 10 + Math.round(i * 0.12); rect(g, x, y, 1, 3, i % 5 ? PAL.wd2 : PAL.wd3); px(g, x, y, PAL.wd1); }
+      for (let i = 0; i < 9; i++) { const x = 18 + i * 4; rect(g, x, h - 14 + Math.round(i * 0.5), 3, 4, '#2a5e46'); px(g, x, h - 14 + Math.round(i * 0.5), '#3a7452'); }
+    }
   },
 };
 function drawBallG(g, x, y) { rect(g, x, y + 2, 4, 1, 'rgba(8,16,10,0.35)'); rect(g, x, y, 3, 3, PAL.white); rect(g, x + 1, y - 1, 1, 1, PAL.white); rect(g, x + 2, y + 1, 1, 2, PAL.cr2); }

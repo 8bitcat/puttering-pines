@@ -7,8 +7,8 @@ export const AREAS = {
   brook: { name: ['Brook Bridge', 'Bäckbron'], blurb: ['A babbling brook cuts through the park. The old bridge needs new planks.', 'En porlande bäck skär genom parken. Den gamla bron behöver nya plankor.'], cost: 120, gift: { club: 'kvist' }, broken: ['The bridge is broken', 'Bron är trasig'], col: '#4a95b2' },
   mine: { name: ['Old Mine', 'Gamla gruvan'], blurb: ['Stone corridors, mine shafts and creaking turnstiles deep in the hill.', 'Stenkorridorer, gruvschakt och knarrande vändkors djupt inne i berget.'], cost: 220, gift: { ball: 'is' }, broken: ['The entrance has caved in', 'Ingången har rasat'], col: '#7a786d' },
   ruins: { name: ['The Ruins', 'Ruinen'], blurb: ['Ancient pillars where the forest folk once played. Portals between the stones and steps that bounce the ball up a level.', 'Uråldriga pelare där skogsfolket en gång spelade. Portaler mellan stenarna och trappsteg som studsar bollen upp en nivå.'], cost: 320, gift: { ball: 'run' }, broken: ['Rubble blocks the gate', 'Rasmassor spärrar porten'], col: '#a8a596' },
-  marsh: { name: ['Misty Marsh', 'Dimkärret'], blurb: ['Boardwalks over still water. Coming in a later update.', 'Spänger över stilla vatten. Kommer i en senare uppdatering.'], soon: true, col: '#5a8f7a' },
-  peak: { name: ['Pine Peak', 'Grantoppen'], blurb: ['The highest holes in the park, with a view over the whole forest. Coming later.', 'Parkens högsta hål, med utsikt över hela skogen. Kommer senare.'], soon: true, col: '#2f4b2a' },
+  marsh: { name: ['Misty Marsh', 'Dimkärret'], blurb: ['Boardwalks over still water, tall reeds that slow the ball and drifting mist.', 'Spänger över stilla vatten, hög vass som bromsar bollen och dimma som driver.'], cost: 420, gift: { ball: 'dimma' }, broken: ['The boardwalk has sunk', 'Spången har sjunkit'], col: '#5a8f7a' },
+  peak: { name: ['Pine Peak', 'Grantoppen'], blurb: ['The highest holes in the park, where the wind pushes the ball. A view over the whole forest.', 'Parkens högsta hål, där vinden knuffar bollen. Utsikt över hela skogen.'], cost: 520, gift: { ball: 'topp' }, broken: ['A fallen pine blocks the path', 'En fallen gran spärrar stigen'], col: '#2f4b2a' },
 };
 export const AREA_ORDER = ['meadow', 'brook', 'mine', 'ruins', 'marsh', 'peak'];
 
@@ -31,11 +31,13 @@ export const BALL_INFO = {
   guld: { name: ['Golden Ball', 'Guldboll'], streak: 7 },
   is: { name: ['Ice Ball', 'Isboll'], area: 'mine' },
   run: { name: ['Rune Ball', 'Runboll'], area: 'ruins' },
+  dimma: { name: ['Mist Ball', 'Dimboll'], area: 'marsh' },
+  topp: { name: ['Summit Ball', 'Toppboll'], area: 'peak' },
   natt: { name: ['Night Ball', 'Nattboll'], cost: 200 },
   spok: { name: ['Ghost Ball', 'Spökboll'], season: true },
   svamp: { name: ['Toadstool Ball', 'Flugsvampsboll'], season: true },
 };
-export const BALL_ORDER = ['vit', 'kotte', 'mossa', 'glod', 'natt', 'guld', 'is', 'run', 'spok', 'svamp'];
+export const BALL_ORDER = ['vit', 'kotte', 'mossa', 'glod', 'natt', 'guld', 'is', 'run', 'dimma', 'topp', 'spok', 'svamp'];
 export const TRAIL_INFO = {
   prickar: { name: ['Dots', 'Prickar'], cost: 0 },
   lov: { name: ['Leaves', 'Löv'], cost: 120 },

@@ -23,7 +23,8 @@ export function challenges(C) {
       : C.circles.some((c) => c.mat === 'mush') ? { k: 'mush', txt: L(['Bounce on a mushroom', 'Studsa på en svamp']) }
         : C.spins.length ? { k: 'spin', txt: L(['Spin the turnstile', 'Snurra vändkorset']) }
           : { k: 'wood', txt: L(['Bank it off a rail', 'Studsa i räcket']) };
-  const ren = has(C, 's') ? { k: 'sand', txt: L(['Stay out of the sand', 'Undvik sanden']) }
+  const ren = has(C, 'k') ? { k: 'reed', txt: L(['Stay out of the reeds', 'Undvik vassen']) }
+    : has(C, 's') ? { k: 'sand', txt: L(['Stay out of the sand', 'Undvik sanden']) }
     : has(C, 'w') ? { k: 'water', txt: L(['Stay dry: no splash', 'Håll dig torr: inget plask']) }
       : { k: 'rails', txt: L(['Touch the rails 2 times at most', 'Högst 2 studsar i räcket']) };
   return [
@@ -39,7 +40,7 @@ export function judge(list, tr, strokes, picked) {
     if (!picked) {
       if (c.id === 'slag') ok = strokes <= c.n;
       else if (c.id === 'studs') ok = !!tr.hit[c.k];
-      else ok = c.k === 'sand' ? !tr.sand : c.k === 'water' ? !tr.water : tr.wood <= 2;
+      else ok = c.k === 'reed' ? !tr.reed : c.k === 'sand' ? !tr.sand : c.k === 'water' ? !tr.water : tr.wood <= 2;
     }
     return { ...c, ok };
   });

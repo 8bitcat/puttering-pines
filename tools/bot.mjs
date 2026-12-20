@@ -37,7 +37,7 @@ export function solve(hole, { depth = 5, beam = 6, ang = ANG } = {}) {
 export function lint(h) {
   const err = [], m = h.map, at = (x, y) => (y < 0 || y >= m.length || x < 0 || x > 23 ? '#' : m[y][x]);
   if (m.length > 36) err.push(`${m.length} rader (högst 36)`);
-  m.forEach((r, y) => { if (r.length !== 24) err.push(`rad ${y} är ${r.length} tecken`); const bad = r.replace(/[#.sw=><^vRLTomSO1234ABCDPQXYNEUW]/g, ''); if (bad) err.push(`rad ${y}: okänt tecken "${bad}"`); });
+  m.forEach((r, y) => { if (r.length !== 24) err.push(`rad ${y} är ${r.length} tecken`); const bad = r.replace(/[#.sw=><^vRLTomSO1234ABCDPQXYNEUWk]/g, ''); if (bad) err.push(`rad ${y}: okänt tecken "${bad}"`); });
   const all = m.join('');
   for (const c of 'SO') { const n = all.split(c).length - 1; if (n !== 1) err.push(`${n} st ${c}`); }
   for (const c of '1234') {

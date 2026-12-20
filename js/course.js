@@ -3,7 +3,7 @@
 // svamparna, snurrstockarna, rullstenarna, flaggan, lyktornas sken, fjärilarna) ritas varje bildruta.
 // Allt i 1:1 pixlar, banans koordinater = px. Ljuset kommer uppifrån vänster: ljusa övre kanter, mörkare framsidor,
 // skuggor nere till höger. Fysiken (golf.js) berörs inte: räckena ritas utanför banan, ytorna exakt på rutorna.
-import { PAL, rect, hash2, SPR, draw, glow } from './gfx.js';
+import { PAL, rect, hash2, SPR, draw, glow, dither } from './gfx.js';
 import { TILE, spinAngle, slidePos, stepDir } from './golf.js';
 import * as N from './natur.js';
 
@@ -41,6 +41,16 @@ const TH = {
     floor: tones(['#2a2a22', '#36352b', '#434134', '#52503f', '#66634e']), needle: tones(['#4a4632', '#5e583e']),
     rough: tones(['#3e5a2a', '#4e6e34', '#628640', '#7a9e50']), stripe: 'h', dapple: 0.6, flowers: 0.35, sp: 9,
   },
+  marsh: {
+    grass: tones(['#2a4a34', '#365e40', '#42704a', '#4f8254', '#5e9460', '#76aa74', '#9cc694']),
+    floor: tones(['#16241f', '#1c2e28', '#243a32', '#2e483e', '#3e5a4c']), needle: tones(['#3a4a34', '#4a5c40']),
+    rough: tones(['#2c4e3a', '#3a6246', '#4c7a54', '#64946a']), stripe: null, dapple: 0.5, flowers: 0.22, sp: 9,
+  },
+  peak: {
+    grass: tones(['#2e5030', '#3c6638', '#4a7a42', '#5a8e4c', '#6ca25a', '#86ba70', '#acd696']),
+    floor: tones(['#1e2624', '#28322e', '#333f3a', '#414e46', '#56625a']), needle: tones(['#44503e', '#58644e']),
+    rough: tones(['#36563a', '#466c46', '#5a8456', '#729e68']), stripe: 'd', dapple: 0.9, flowers: 0.45, sp: 10,
+  },
   mine: {
     grass: tones(['#25452b', '#305835', '#3c6a3e', '#4a7d48', '#5a9054', '#70a666', '#90c180']),
     floor: tones(['#1a1815', '#24211d', '#2e2a25', '#3a352e', '#4a443a']), needle: tones(['#3a3026', '#4e4436']),
@@ -52,6 +62,7 @@ function areaOf(C) {
   if (TH[a]) return a;
   const id = C.hole?.id || '';
   if (/^r\d/.test(id)) return 'ruins';
+  if (/^d\d/.test(id)) return 'marsh'; if (/^t\d/.test(id)) return 'peak';
   if (/^m\d/.test(id)) return 'meadow'; if (/^b\d/.test(id)) return 'brook'; if (/^g\d/.test(id)) return 'mine';
   let r = 0, w = 0;
   for (const row of C.hole?.map || []) for (const ch of row) { if (ch === 'R') r++; else if (ch === 'w') w++; }
@@ -224,6 +235,7 @@ export function bake(C, z = 1, need = null) {
     const cx = X - MX, cy = Y - MY;
     let L = th.stripe === 'h' ? (Math.floor(cy / (16 * z)) & 1 ? 2.6 : 3.4) : th.stripe === 'd' ? (Math.floor((cx + cy) / (12 * z)) & 1 ? 2.6 : 3.4) : 2.9;
     L += (vnoise(X, Y, 9 * z, 21) - 0.5) * (th.stripe ? 0.8 : 1.9) + (rnd(X, Y, 22) - 0.5) * 0.5;
+    if (chAt(X, Y) === 'k') L -= 0.9 + (hash2(X, Y, 78) % 4 === 0 ? 0.7 : 0);   // vassen: mörkare, tätare
     if (z === 1) { if (hash2(X, Y, 23) % 13 === 0) L += 1.5; else if (hash2(X, Y - 1, 23) % 13 === 0) L -= 1.1; }
     else if (hash2(X, Y, 23) % 15 === 0) L += 1.5;          // grässtrå: ljus topp, mellanton, skugga under
     else if (hash2(X, Y - 1, 23) % 15 === 0) L += 0.7;
@@ -661,7 +673,7 @@ export function bake(C, z = 1, need = null) {
   // banans yttre ram i banenheter: hela rutnätet vid zoom 1, spelytan vid zoom 2
   const FR = z === 1 ? { x0: 0, y0: 0, x1: C.w, y1: C.h } : bb;
   {
-    const ls = spr('lantern', N.lantern), want = mine ? 5 : area === 'brook' || ruins ? 2 : 1;
+    const ls = spr('lantern', N.lantern), want = mine ? 5 : area === 'marsh' ? 3 : area === 'brook' || ruins ? 2 : 1;
     const mx = (FR.x0 + FR.x1) / 2, my = (FR.y0 + FR.y1) / 2;
     const spots = mine ? [[FR.x0, FR.y0], [FR.x1, FR.y0], [FR.x0, FR.y1], [FR.x1, FR.y1], [mx, my], [FR.x0, my], [FR.x1, my]] : [[cup.x, cup.y], [C.tee.x, C.tee.y], [FR.x1, my]];
     for (const [sx, sy] of spots) {
@@ -699,7 +711,7 @@ export function bake(C, z = 1, need = null) {
   }
 
   // ---- 10. blommor och småsten i ruggen och gläntorna (målas direkt i marken)
-  const FL = area === 'mine' ? [] : area === 'brook' ? ['#8fb4f0', '#f4f1e0', '#c9a0e8'] : ruins ? ['#f4f1e0', '#c9a0e8', '#f2d34b'] : ['#f4f1e0', '#f2d34b', '#e88aa8', '#f4f1e0', '#9fc0f0'];
+  const FL = area === 'mine' ? [] : area === 'marsh' ? ['#f4f1e0', '#c9a0e8', '#f4c0d0'] : area === 'peak' ? ['#8fb4f0', '#f4f1e0', '#f2d34b', '#e88aa8'] : area === 'brook' ? ['#8fb4f0', '#f4f1e0', '#c9a0e8'] : ruins ? ['#f4f1e0', '#c9a0e8', '#f2d34b'] : ['#f4f1e0', '#f2d34b', '#e88aa8', '#f4f1e0', '#9fc0f0'];
   for (let Y = 2; Y < H - 2; Y += 4) for (let X = 2; X < W - 2; X += 4) {
     const x = X + (hash2(X, Y, 101) & 3), y = Y + ((hash2(X, Y, 102) >> 3) & 3), i = y * W + x;
     if (K[i] !== 0 || blocked[i] === 2 || dDry[i] <= RWZ + 1) continue;
@@ -719,6 +731,14 @@ export function bake(C, z = 1, need = null) {
       const x = X + (hash2(X, Y, 111) % 5), y = Y + (hash2(X, Y, 112) % 5), i = y * W + x;
       if (K[i] === 0 && dWet[i] < 2.5 && dDry[i] > RWZ + 6 && blocked[i] !== 2 && rnd(x, y, 113) < 0.45) objs.push({ s: spr('reeds' + (hash2(x, y, 1) % 3), () => N.reeds(hash2(x, y, 1) % 3)), x, y: y + 1, sh: false, flip: !!(hash2(x, y, 2) & 1) });
       if (K[i] === 9 && dLand[i] > 4 && rnd(x, y, 114) < 0.12) lily(x, y);
+    }
+  }
+  // ---- 11b. vassen på banan (Dimkärret: k bromsar bollen)
+  for (let ty = 0; ty < C.rows; ty++) for (let tx = 0; tx < C.cols; tx++) {
+    if (at(tx, ty) !== 'k') continue;
+    for (let n = 0; n < 2 + z; n++) {
+      const h = hash2(tx, ty, 120 + n), x = MX + tx * TP + 1 + (h % (TP - 2)), y = MY + ty * TP + 2 + ((h >>> 5) % (TP - 2));
+      objs.push({ s: spr('reeds' + (h % 3), () => N.reeds(h % 3)), x, y, sh: false, flip: !!(h & 64) });
     }
   }
   function lily(x, y) {
@@ -758,6 +778,8 @@ export function bake(C, z = 1, need = null) {
     meadow: { open: [['bush', 0.1], ['flowers', 0.22], ['rock', 0.26], ['stump', 0.29], ['fern', 0.35], ['shrooms', 0.37]], dense: [['pine', 0.5], ['oak', 0.58], ['birch', 0.63], ['autumn', 0.66], ['bush', 0.76], ['fern', 0.84], ['rock', 0.87], ['stump', 0.89], ['log', 0.9], ['shrooms', 0.91]] },
     brook: { open: [['fern', 0.14], ['rock', 0.22], ['bush', 0.29], ['flowers', 0.33], ['log', 0.35]], dense: [['pine', 0.4], ['birch', 0.56], ['oak', 0.6], ['bush', 0.7], ['fern', 0.82], ['rock', 0.88], ['log', 0.9], ['stump', 0.91], ['shrooms', 0.92]] },
     ruins: { open: [['pillar', 0.08], ['rock', 0.2], ['fern', 0.28], ['bush', 0.33], ['flowers', 0.36]], dense: [['pine', 0.38], ['oak', 0.46], ['pillar', 0.52], ['bush', 0.64], ['fern', 0.76], ['rock', 0.86], ['stump', 0.88], ['shrooms', 0.9]] },
+    marsh: { open: [['fern', 0.16], ['bush', 0.24], ['log', 0.28], ['shrooms', 0.32], ['rock', 0.34]], dense: [['birch', 0.3], ['pine', 0.42], ['bush', 0.6], ['fern', 0.78], ['log', 0.84], ['stump', 0.88], ['shrooms', 0.9]] },
+    peak: { open: [['rock', 0.22], ['fern', 0.26], ['flowers', 0.34], ['bush', 0.38]], dense: [['pine', 0.6], ['rock', 0.75], ['bush', 0.8], ['stump', 0.84], ['fern', 0.88]] },
     mine: { open: [['rock', 0.28], ['stump', 0.31], ['shrooms', 0.33]], dense: [['pine', 0.4], ['rock', 0.66], ['bush', 0.72], ['stump', 0.78], ['fern', 0.82], ['shrooms', 0.84]] },
   }[area];
   const SMALLER = { pillar: 'rock', pine: 'bush', oak: 'bush', autumn: 'bush', birch: 'bush', bush: 'fern', log: 'rock', rock: 'fern' };
@@ -830,6 +852,45 @@ const CAN = new Map();
 const can = (key, make) => { let c = CAN.get(key); if (!c && typeof document !== 'undefined') { const s = make(); c = { k: N.toCanvas(s), ax: s.ax, ay: s.ay }; CAN.set(key, c); } return c; };
 const SPIN = tones(['#2e170a', '#5a3219', '#7c4824', '#a8662f', '#c98a4c', '#e8bb80']).map(N.css);
 const DARK = 'rgba(8,16,10,0.32)';
+// ---------- väder ovanpå bollen: dimbankar (Dimkärret) och vindstrimmor (Grantoppen) ----------
+const FOGC = new Map();
+function fogImg(r, z) {
+  const key = r + ':' + z; if (FOGC.has(key)) return FOGC.get(key);
+  if (typeof document === 'undefined') return null;
+  const R = Math.round(r * TILE * z), S2 = R * 2 + 1, cv = document.createElement('canvas'); cv.width = S2; cv.height = S2;
+  const g = cv.getContext('2d');
+  for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
+    const nx = (x - R) / R, ny = (y - R) / (R * 0.8), d = nx * nx + ny * ny; if (d >= 1) continue;
+    const wob = 0.8 + 0.2 * Math.sin(x * 0.19 / z + y * 0.11 / z) + 0.1 * Math.sin(y * 0.33 / z);
+    const f = (1 - d) * wob;
+    if (!dither(Math.floor(x / z), Math.floor(y / z), Math.min(0.95, f * 1.15))) continue;
+    g.fillStyle = nx + ny < -0.4 ? '#eef3ea' : ny > 0.35 ? '#c6d4ca' : '#dce6dc'; g.fillRect(x, y, 1, 1);
+  }
+  FOGC.set(key, cv); return cv;
+}
+// b = bollen (dimman tunnas ut när bollen kommer nära), W/H = skärmytan
+export function drawWeather(c, C, ox, oy, z, t, b, W, H) {
+  if (C.fog) C.fog.forEach(([fx, fy, r], i) => {
+    const im = fogImg(r, z); if (!im) return;
+    const cx = (fx + 0.5) * TILE, cy = (fy + 0.5) * TILE, R = r * TILE, d = b ? Math.hypot(b.x - cx, b.y - cy) : 1e9;
+    const near = Math.max(0, Math.min(1, (d - R * 0.3) / (R * 0.9)));
+    c.globalAlpha = 0.22 + 0.6 * near;
+    c.drawImage(im, Math.round(ox + cx * z - im.width / 2 + Math.sin(t * 0.25 + i * 1.7) * 3 * z), Math.round(oy + cy * z - im.height / 2 + Math.cos(t * 0.2 + i) * 1.5 * z));
+    c.globalAlpha = 1;
+  });
+  if (C.wind) {
+    const ca = Math.cos(C.wind.a), sa = Math.sin(C.wind.a), sp = 40 + C.wind.s * 1.5;
+    for (let i = 0; i < 18; i++) {
+      const h = hash2(i, 7, 3), ph = (t * 0.45 + (h % 1000) / 1000) % 1; if (ph > 0.75) continue;
+      const f = t * sp * (1 + (i % 3) * 0.25), wrap = (v, m) => ((v % m) + m) % m;
+      const x = Math.round(wrap((h >>> 3) % W + ca * f, W)), y = Math.round(wrap((h >>> 6) % H + sa * f, H));
+      const len = (3 + (h % 4)) * z;
+      c.globalAlpha = ph < 0.15 ? ph / 0.15 * 0.55 : ph > 0.6 ? (0.75 - ph) / 0.15 * 0.55 : 0.55;
+      for (let j = 0; j < len; j++) rect(c, x + ca * j, y + sa * j, 1, 1, '#f6f8e6');
+      c.globalAlpha = 1;
+    }
+  }
+}
 export function drawLive(c, C, ox, oy, t, simT, st) {
   const A = C._art || { water: [], slopes: [], lanterns: [] }, z = A.z || 1;
   // vattnet glittrar och krusar sig

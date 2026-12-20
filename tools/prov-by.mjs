@@ -13,7 +13,8 @@ const PORT = 20000 + Math.floor(Math.random() * 20000), srv = await startServer(
 let fel = 0;
 const ok = (v, m) => { console.log((v ? '✓ ' : '✗ ') + m); if (!v) fel++; };
 const BAS = { v: 1, sessions: 5, days: ['2026-12-17', '2026-12-18', '2026-12-19'], seen: { guide: 1 }, bagUntil: 1 };
-const alla = Object.fromEntries(HOLES.filter((h) => ['meadow', 'brook', 'mine', 'ruins'].includes(h.area)).map((h) => [h.id, { best: h.par, stars: 2 }]));
+const alla = Object.fromEntries(HOLES.map((h) => [h.id, { best: h.par, stars: 2 }]));
+const LAGAT = { meadow: true, brook: true, mine: true, ruins: true, marsh: true, peak: true };
 
 async function sida(save, lang = 'sv') {
   const pg = await br.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
@@ -73,7 +74,7 @@ const klick = async (pg, k) => { const a = await q(pg, (k) => window.__pp.G.anch
 }
 // 3. alla delar lagade och alla hål spelade: målet och huvudknappen pekar på byn
 {
-  const { pg, errs } = await sida({ cones: 400, repaired: { meadow: true, brook: true, mine: true, ruins: true }, seen: { guide: 1, byIntro: 1 }, holes: alla, by: { lykta: 1, bank: 1 } });
+  const { pg, errs } = await sida({ cones: 400, repaired: LAGAT, seen: { guide: 1, byIntro: 1 }, holes: alla, by: { lykta: 1, bank: 1 } });
   while (await q(pg, () => window.__pp.G.modal)) await q(pg, () => window.__pp.G.close());
   await pg.waitForTimeout(300);
   await bild(pg, 'by-hem-sv.png');
@@ -90,7 +91,7 @@ const klick = async (pg, k) => { const a = await q(pg, (k) => window.__pp.G.anch
 // 4. engelska + allt byggt
 {
   const allt = { lykta: 1, bank: 1, rabatt: 1, ved: 1, ring: 1, brunn: 1, svamphus: 1, land: 1, stubbhus: 1, ekollon: 1, torn: 1 };
-  const { pg, errs } = await sida({ cones: 40, repaired: { meadow: true, brook: true, mine: true, ruins: true }, seen: { guide: 1, byIntro: 1 }, holes: alla, by: allt }, 'en');
+  const { pg, errs } = await sida({ cones: 40, repaired: LAGAT, seen: { guide: 1, byIntro: 1 }, holes: alla, by: allt }, 'en');
   while (await q(pg, () => window.__pp.G.modal)) await q(pg, () => window.__pp.G.close());
   await pg.waitForTimeout(300);
   await bild(pg, 'by-hem-en-allt.png');
