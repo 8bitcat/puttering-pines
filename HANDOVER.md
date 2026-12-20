@@ -12,6 +12,11 @@
 - **Köpet Lyktbollarna** (`io.eightbitcat.putteringpines.lykta`, 6849876794, $1.99) är READY_TO_SUBMIT med en-US + sv,
   174 länder utan Kina, granskningsbild och Review Notes.
 
+## Väntar på
+- **Bara Apple:** granskningen av 1.2 (bygge 3) och händelsen Vinterparken. Tornet väcker sessionen när läget ändras.
+- Inget i byggkön, inget på grafikkortet, ingen vakt eller loop och inget bakgrundsskal.
+- Avslag på 1.2: läs svaret, rätta (JS → självuppdatering, app/ → nytt bygge), skicka in igen med `asc-app.mjs skicka`.
+
 ## Vad som publiceras när 1.2 är godkänd (i den här ordningen)
 1. Kolla: `node app/tools/asc-app.mjs koll` → 1.2 READY_FOR_SALE.
 2. **Självuppdateringen** med allt byggt: `node tools/slapp.mjs 1.0.8 "<vad som är nytt>"`, sedan
