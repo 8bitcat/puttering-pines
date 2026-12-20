@@ -6,7 +6,7 @@ export const AREAS = {
   meadow: { name: ['Moss Meadow', 'Mossängen'], blurb: ['Soft grass, old logs and the first pines. Where every ranger starts.', 'Mjukt gräs, gamla stockar och de första granarna. Här börjar varje banvakt.'], cost: 0, col: '#4f8a3c' },
   brook: { name: ['Brook Bridge', 'Bäckbron'], blurb: ['A babbling brook cuts through the park. The old bridge needs new planks.', 'En porlande bäck skär genom parken. Den gamla bron behöver nya plankor.'], cost: 120, gift: { club: 'kvist' }, broken: ['The bridge is broken', 'Bron är trasig'], col: '#4a95b2' },
   mine: { name: ['Old Mine', 'Gamla gruvan'], blurb: ['Stone corridors, mine shafts and creaking turnstiles deep in the hill.', 'Stenkorridorer, gruvschakt och knarrande vändkors djupt inne i berget.'], cost: 220, gift: { ball: 'is' }, broken: ['The entrance has caved in', 'Ingången har rasat'], col: '#7a786d' },
-  ruins: { name: ['The Ruins', 'Ruinen'], blurb: ['Ancient pillars where the forest folk once played. The moss folk are still clearing the rubble.', 'Uråldriga pelare där skogsfolket en gång spelade. Mossfolket röjer fortfarande bland stenarna.'], soon: true, col: '#a8a596' },
+  ruins: { name: ['The Ruins', 'Ruinen'], blurb: ['Ancient pillars where the forest folk once played. Portals between the stones and steps that bounce the ball up a level.', 'Uråldriga pelare där skogsfolket en gång spelade. Portaler mellan stenarna och trappsteg som studsar bollen upp en nivå.'], cost: 320, gift: { ball: 'run' }, broken: ['Rubble blocks the gate', 'Rasmassor spärrar porten'], col: '#a8a596' },
   marsh: { name: ['Misty Marsh', 'Dimkärret'], blurb: ['Boardwalks over still water. Coming in a later update.', 'Spänger över stilla vatten. Kommer i en senare uppdatering.'], soon: true, col: '#5a8f7a' },
   peak: { name: ['Pine Peak', 'Grantoppen'], blurb: ['The highest holes in the park, with a view over the whole forest. Coming later.', 'Parkens högsta hål, med utsikt över hela skogen. Kommer senare.'], soon: true, col: '#2f4b2a' },
 };
@@ -30,11 +30,12 @@ export const BALL_INFO = {
   glod: { name: ['Ember Ball', 'Glödboll'], cost: 150 },
   guld: { name: ['Golden Ball', 'Guldboll'], streak: 7 },
   is: { name: ['Ice Ball', 'Isboll'], area: 'mine' },
+  run: { name: ['Rune Ball', 'Runboll'], area: 'ruins' },
   natt: { name: ['Night Ball', 'Nattboll'], cost: 200 },
   spok: { name: ['Ghost Ball', 'Spökboll'], season: true },
   svamp: { name: ['Toadstool Ball', 'Flugsvampsboll'], season: true },
 };
-export const BALL_ORDER = ['vit', 'kotte', 'mossa', 'glod', 'natt', 'guld', 'is', 'spok', 'svamp'];
+export const BALL_ORDER = ['vit', 'kotte', 'mossa', 'glod', 'natt', 'guld', 'is', 'run', 'spok', 'svamp'];
 export const TRAIL_INFO = {
   prickar: { name: ['Dots', 'Prickar'], cost: 0 },
   lov: { name: ['Leaves', 'Löv'], cost: 120 },

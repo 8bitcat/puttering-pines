@@ -26,7 +26,8 @@ const bild = async (n) => { if (UT) await pg.screenshot({ path: path.join(UT, n)
 
 // alla hål har tre utmaningar med text
 const alla = await pg.evaluate(async () => { const g = await import('/js/golf.js'), u = await import('/js/utmaning.js'); return window.__pp.HOLES.map((h) => ({ id: h.id, l: u.challenges(g.compile(h)).map((c) => c.txt) })); });
-ok(alla.length === 27 && alla.every((h) => h.l.length === 3 && h.l.every((t) => t && t.length < 34)), `27 hål × 3 utmaningar, korta texter (${alla.find((h) => h.id === 'm3').l.join(' · ')})`);
+const HOLES_N = (await import("../js/holes.js")).HOLES.length;
+ok(alla.length === HOLES_N && alla.every((h) => h.l.length === 3 && h.l.every((t) => t && t.length < 34)), `${HOLES_N} hål × 3 utmaningar, korta texter (${alla.find((h) => h.id === 'm3').l.join(' · ')})`);
 
 // m3 med botens slag (par − 1)
 const h = HOLES.find((x) => x.id === 'm3'), sol = solve(h).shots;

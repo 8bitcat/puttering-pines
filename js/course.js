@@ -4,7 +4,7 @@
 // Allt i 1:1 pixlar, banans koordinater = px. Ljuset kommer uppifrån vänster: ljusa övre kanter, mörkare framsidor,
 // skuggor nere till höger. Fysiken (golf.js) berörs inte: räckena ritas utanför banan, ytorna exakt på rutorna.
 import { PAL, rect, hash2, SPR, draw, glow } from './gfx.js';
-import { TILE, spinAngle, slidePos } from './golf.js';
+import { TILE, spinAngle, slidePos, stepDir } from './golf.js';
 import * as N from './natur.js';
 
 const { hexc, mulc, mixc, tones, q, bay, rnd, vnoise, place, shadowEll } = N;
@@ -36,6 +36,11 @@ const TH = {
     floor: tones(['#192a20', '#203628', '#284430', '#33533a', '#436848']), needle: tones(['#3e3a24', '#55502f']),
     rough: tones(['#2f5a2c', '#3e7037', '#518a45', '#68a456']), stripe: 'd', dapple: 0.8, flowers: 0.3, sp: 8,
   },
+  ruins: {
+    grass: tones(['#3a5226', '#4a6a2e', '#5a7e36', '#6a913e', '#7ca44a', '#94b85e', '#b6d17e']),
+    floor: tones(['#2a2a22', '#36352b', '#434134', '#52503f', '#66634e']), needle: tones(['#4a4632', '#5e583e']),
+    rough: tones(['#3e5a2a', '#4e6e34', '#628640', '#7a9e50']), stripe: 'h', dapple: 0.6, flowers: 0.35, sp: 9,
+  },
   mine: {
     grass: tones(['#25452b', '#305835', '#3c6a3e', '#4a7d48', '#5a9054', '#70a666', '#90c180']),
     floor: tones(['#1a1815', '#24211d', '#2e2a25', '#3a352e', '#4a443a']), needle: tones(['#3a3026', '#4e4436']),
@@ -46,6 +51,7 @@ function areaOf(C) {
   const a = C.hole?.area;
   if (TH[a]) return a;
   const id = C.hole?.id || '';
+  if (/^r\d/.test(id)) return 'ruins';
   if (/^m\d/.test(id)) return 'meadow'; if (/^b\d/.test(id)) return 'brook'; if (/^g\d/.test(id)) return 'mine';
   let r = 0, w = 0;
   for (const row of C.hole?.map || []) for (const ch of row) { if (ch === 'R') r++; else if (ch === 'w') w++; }
@@ -91,7 +97,7 @@ export const railW = (z) => (z > 1 ? 13 : RW);
 export function bake(C, z = 1, need = null) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
   z = z > 1 ? 2 : 1;
-  const area = areaOf(C), th = TH[area], mine = area === 'mine';
+  const area = areaOf(C), th = TH[area], mine = area === 'mine', ruins = area === 'ruins';
   const TP = TILE * z, RWZ = railW(z), bb = playBox(C);
   const FF = 4 * z;   // murens framsida (px)
   // stockens ton tvärs över (ljus överkant, mörk underkant)
@@ -140,7 +146,7 @@ export function bake(C, z = 1, need = null) {
   const K = new Uint8Array(NP);
   for (let j = 0; j < H / TP; j++) for (let i = 0; i < W / TP; i++) {
     const tx = i + tMinX, ty = j + tMinY, ch = at(tx, ty);
-    const k = ch === '#' ? (ext.has(tx + ',' + ty) ? 9 : 0) : ch === 'R' ? 5 : ch === 'L' ? (mine ? 5 : 6) : ch === 'w' ? 3 : ch === '=' ? 4 : ch === 's' ? 2 : SLOPES[ch] ? 7 : 1;
+    const k = ch === '#' ? (ext.has(tx + ',' + ty) ? 9 : 0) : ch === 'R' ? 5 : ch === 'L' ? (mine ? 5 : 6) : ch === 'w' ? 3 : ch === '=' ? 4 : ch === 's' ? 2 : SLOPES[ch] ? 7 : stepDir(ch) ? 8 : 1;
     const X0 = i * TP, Y0 = j * TP;
     for (let y = 0; y < TP; y++) for (let x = 0; x < TP; x++) {
       const solid = (ch === 'A' && x + y < TP - 1) || (ch === 'B' && x - y > 0) || (ch === 'C' && y - x > 0) || (ch === 'D' && x + y > TP - 1);
@@ -159,7 +165,7 @@ export function bake(C, z = 1, need = null) {
       }
     }
   }
-  const dry = (k) => k === 1 || k === 2 || k === 4 || k === 7;
+  const dry = (k) => k === 1 || k === 2 || k === 4 || k === 7 || k === 8;
   const wet = (k) => k === 3 || k === 9;
   const dDry = distMap((i) => dry(K[i]), W, H);
   const dLand = distMap((i) => !wet(K[i]) && K[i] !== 4, W, H);
@@ -230,6 +236,7 @@ export function bake(C, z = 1, need = null) {
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
     const i = Y * W + X, k = K[i];
     if (k === 0 || k === 5 || k === 6) continue;
+    if (k === 8) { d[i] = stairPx(X, Y); continue; }
     if (k === 1 || k === 7) {
       let L;
       if (k === 7) {
@@ -397,6 +404,20 @@ export function bake(C, z = 1, need = null) {
     return LOG[ci];
   }
 
+  // ruinens studssteg: trappsteg i sten som stiger åt trappans håll (ljus ovansida, mörk sättning mot den lägre sidan)
+  function stairPx(X, Y) {
+    const [tx, ty] = tileOf(X, Y), dr = stepDir(at(tx, ty)), lx = (X - MX) - tx * TP, ly = (Y - MY) - ty * TP;
+    const al = dr[0] ? (dr[0] > 0 ? lx : TP - 1 - lx) : (dr[1] > 0 ? ly : TP - 1 - ly);   // 0 = lägre sidan
+    const ac = dr[0] ? ly : lx, per = 4 * z, r = al % per;
+    // längs trappan: stegets framkant (ljus), steget, och sättningen upp till nästa steg (mörk)
+    let L = r < z ? 4.7 : r >= per - z ? -0.2 : r >= per - 2 * z && z > 1 ? 1.0 : 3.0;
+    L += (rnd(X, Y, 121) - 0.5) * 0.7 + (hash2(Math.floor((ac + Math.floor(al / per) * 3) / (5 * z)), Math.floor(al / per), 122) % 4 === 0 ? -0.5 : 0);
+    if ((ac + Math.floor(al / per) * 3 * z) % (6 * z) === 0 && r >= z && r < per - z) L -= 1.1;   // fogar mellan stenarna
+    let c = STONE[Math.max(0, Math.min(5, Math.round(L + 1)))];
+    if (r >= z && r < per - z && vnoise(X, Y, 3 * z, 123) > 0.78) c = MOSS[1 + (hash2(X, Y, 124) & 1)];
+    return c;
+  }
+
   // ---- 6. träräcket: ljus ovansida, mörkare framsida, fogar och spikar
   const RB = new Uint8Array(NP);
   for (let Y = y0c - RWZ; Y < y1c + RWZ; Y++) for (let X = x0c - RWZ; X < x1c + RWZ; X++) { const i = Y * W + X; if (K[i] === 0 && dDry[i] <= RWZ) RB[i] = 1; }
@@ -536,6 +557,33 @@ export function bake(C, z = 1, need = null) {
     if (ch === 'm') shadowEll(B, X + 1.5 * z, Y + 3.5 * z, 5.5 * z, 2.2 * z, 0.62);
     if (isMouth(ch) && C.mouths[ch]) mouth(C.mouths[ch]);
   }
+  for (const p of C.portals || []) portalRing(p);
+  function portalRing(p) {
+    // portalen: en ring av runstenar i marken med två små pelare på sidorna, mitten är mörk (ljuset ritas i drawLive)
+    const cx = MX + p.x * z, cy = MY + p.y * z, Ro = 6.5 * z, Ri = 4.6 * z, glowc = hexc(p.ch === 'P' || p.ch === 'Q' ? '#5fd0c0' : '#b98ae0');
+    shadowEll(B, cx + 1 * z, cy + 1.5 * z, Ro + 1, Ro * 0.8, 0.7);
+    for (let y = -Math.ceil(Ro); y <= Ro; y++) for (let x = -Math.ceil(Ro); x <= Ro; x++) {
+      const t = Math.hypot(x + 0.5, y + 0.5); if (t > Ro) continue;
+      let c;
+      if (t > Ro - 1) c = STONE[0];
+      else if (t > Ri) { const a = Math.atan2(y + 0.5, x + 0.5), seg = Math.floor(((a + Math.PI) / (2 * Math.PI)) * 8); c = (Math.floor(((a + Math.PI) / (2 * Math.PI)) * 8 * 3) % 3 === 0) ? STONE[1] : STONE[(x + y < 0 ? 4 : 3) - (seg & 1)]; if (t < Ri + 1 && x + y > 0) c = STONE[1]; }
+      else if (t > Ri - z) c = mixc(hexc('#141020'), glowc, 0.5);
+      else c = mixc(hexc('#141020'), glowc, 0.18 + (1 - t / Ri) * 0.25);
+      putB(cx + x, cy + y, c);
+    }
+    // runorna i ringen
+    for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + 0.4, rx = Math.round(cx + Math.cos(a) * (Ro + Ri) / 2), ry = Math.round(cy + Math.sin(a) * (Ro + Ri) / 2); putB(rx, ry, glowc); if (z > 1) { putB(rx + 1, ry, glowc); putB(rx, ry + 1, mulc(glowc, 0.7)); } }
+    // två korta pelare bredvid ringen (utanför bollens väg om grannrutan är mur)
+    for (const sx of [-1, 1]) {
+      const px0 = cx + sx * (Ro + 2 * z), w = 3 * z, hgt = 9 * z;
+      if (!PLAY(C.at(p.tx + sx, p.ty)) || z > 1) {
+        for (let y = -hgt; y <= 1; y++) for (let x = 0; x < w; x++) {
+          const X = Math.round(px0 + (sx < 0 ? -w : 0) + x), Y = Math.round(cy + y);
+          putB(X, Y, x === 0 || y === -hgt ? STONE[0] : y === -hgt + 1 ? STONE[5] : x === w - 1 ? STONE[1] : y > -z ? STONE[2] : STONE[3 + (x === 1 ? 1 : 0)]);
+        }
+      }
+    }
+  }
   for (let ty = 0; ty < C.rows; ty++) for (let tx = 0; tx < C.cols; tx++) {
     if (at(tx, ty) !== 'T') continue;
     const X = MX + tx * TP + 4 * z, Y = MY + ty * TP + 4 * z, h = hash2(tx, ty, 3);
@@ -613,7 +661,7 @@ export function bake(C, z = 1, need = null) {
   // banans yttre ram i banenheter: hela rutnätet vid zoom 1, spelytan vid zoom 2
   const FR = z === 1 ? { x0: 0, y0: 0, x1: C.w, y1: C.h } : bb;
   {
-    const ls = spr('lantern', N.lantern), want = mine ? 5 : area === 'brook' ? 2 : 1;
+    const ls = spr('lantern', N.lantern), want = mine ? 5 : area === 'brook' || ruins ? 2 : 1;
     const mx = (FR.x0 + FR.x1) / 2, my = (FR.y0 + FR.y1) / 2;
     const spots = mine ? [[FR.x0, FR.y0], [FR.x1, FR.y0], [FR.x0, FR.y1], [FR.x1, FR.y1], [mx, my], [FR.x0, my], [FR.x1, my]] : [[cup.x, cup.y], [C.tee.x, C.tee.y], [FR.x1, my]];
     for (const [sx, sy] of spots) {
@@ -651,7 +699,7 @@ export function bake(C, z = 1, need = null) {
   }
 
   // ---- 10. blommor och småsten i ruggen och gläntorna (målas direkt i marken)
-  const FL = area === 'mine' ? [] : area === 'brook' ? ['#8fb4f0', '#f4f1e0', '#c9a0e8'] : ['#f4f1e0', '#f2d34b', '#e88aa8', '#f4f1e0', '#9fc0f0'];
+  const FL = area === 'mine' ? [] : area === 'brook' ? ['#8fb4f0', '#f4f1e0', '#c9a0e8'] : ruins ? ['#f4f1e0', '#c9a0e8', '#f2d34b'] : ['#f4f1e0', '#f2d34b', '#e88aa8', '#f4f1e0', '#9fc0f0'];
   for (let Y = 2; Y < H - 2; Y += 4) for (let X = 2; X < W - 2; X += 4) {
     const x = X + (hash2(X, Y, 101) & 3), y = Y + ((hash2(X, Y, 102) >> 3) & 3), i = y * W + x;
     if (K[i] !== 0 || blocked[i] === 2 || dDry[i] <= RWZ + 1) continue;
@@ -703,14 +751,16 @@ export function bake(C, z = 1, need = null) {
     stump: (sz, h) => spr('stump' + (h % 2), () => N.stump(h % 2)),
     log: (sz, h) => spr('flog' + (h % 2), () => N.fallenLog(18 + (h % 2) * 5, h % 2)),
     shrooms: (sz, h) => spr('shr' + (h % 3), () => N.shrooms(h % 3)),
+    pillar: (sz, h) => spr('pillar' + Math.min(sz, 2) + ':' + (h % 3), () => N.pillar(h % 3, Math.min(sz, 2))),
     flowers: (sz, h) => spr('flw' + (h % 3), () => N.flowers(h % 3, FL[h % Math.max(1, FL.length)] || '#f4f1e0')),
   };
   const MIX = {
     meadow: { open: [['bush', 0.1], ['flowers', 0.22], ['rock', 0.26], ['stump', 0.29], ['fern', 0.35], ['shrooms', 0.37]], dense: [['pine', 0.5], ['oak', 0.58], ['birch', 0.63], ['autumn', 0.66], ['bush', 0.76], ['fern', 0.84], ['rock', 0.87], ['stump', 0.89], ['log', 0.9], ['shrooms', 0.91]] },
     brook: { open: [['fern', 0.14], ['rock', 0.22], ['bush', 0.29], ['flowers', 0.33], ['log', 0.35]], dense: [['pine', 0.4], ['birch', 0.56], ['oak', 0.6], ['bush', 0.7], ['fern', 0.82], ['rock', 0.88], ['log', 0.9], ['stump', 0.91], ['shrooms', 0.92]] },
+    ruins: { open: [['pillar', 0.08], ['rock', 0.2], ['fern', 0.28], ['bush', 0.33], ['flowers', 0.36]], dense: [['pine', 0.38], ['oak', 0.46], ['pillar', 0.52], ['bush', 0.64], ['fern', 0.76], ['rock', 0.86], ['stump', 0.88], ['shrooms', 0.9]] },
     mine: { open: [['rock', 0.28], ['stump', 0.31], ['shrooms', 0.33]], dense: [['pine', 0.4], ['rock', 0.66], ['bush', 0.72], ['stump', 0.78], ['fern', 0.82], ['shrooms', 0.84]] },
   }[area];
-  const SMALLER = { pine: 'bush', oak: 'bush', autumn: 'bush', birch: 'bush', bush: 'fern', log: 'rock', rock: 'fern' };
+  const SMALLER = { pillar: 'rock', pine: 'bush', oak: 'bush', autumn: 'bush', birch: 'bush', bush: 'fern', log: 'rock', rock: 'fern' };
   const sp = th.sp;
   for (let gy = -sp; gy < H + 30; gy += sp) for (let gx = -sp; gx < W + sp; gx += sp) {
     const X = gx + Math.floor(rnd(gx, gy, 71) * sp), Y = gy + Math.floor(rnd(gx, gy, 72) * sp);
@@ -726,7 +776,7 @@ export function bake(C, z = 1, need = null) {
     const far = inside ? Math.min(1, (dDry[i] - RWZ) / 60) : 1;
     let sz = Math.max(0, Math.min(5, Math.floor(rnd(X, Y, 76) * 3.2 + dens * 2.4 + far * 1.6 - 0.6)));
     for (let tries = 0; tries < 6 && kind; tries++) {
-      const cap = kind === 'pine' ? 5 : kind === 'rock' || kind === 'bush' || kind === 'birch' || kind === 'oak' ? 2 : 0;
+      const cap = kind === 'pine' ? 5 : kind === 'rock' || kind === 'bush' || kind === 'birch' || kind === 'oak' || kind === 'pillar' ? 2 : 0;
       const s = mk[kind](Math.min(sz, cap), h);
       if (fits(s, X, Y)) { objs.push({ s, x: X, y: Y, flip: !!(h & 16), sh: kind !== 'flowers' && kind !== 'shrooms' }); break; }
       if (sz > 0 && (kind === 'pine' || cap > 0)) sz--; else kind = SMALLER[kind] || null;
@@ -756,6 +806,7 @@ export function bake(C, z = 1, need = null) {
     const ch = at(tx, ty);
     if (ch === 'w' || ext.has(tx + ',' + ty)) water.push({ x: tx * TILE, y: ty * TILE, h: hash2(tx, ty, 9) });
     if (SLOPES[ch] && ((tx + ty) & 1) === 0) slopes.push({ x: tx * TILE + 4, y: ty * TILE + 4, s: SLOPES[ch], p: (tx * 0.37 + ty * 0.21) % 1 });
+    if (stepDir(ch) && ((tx + ty) & 1) === 0) slopes.push({ x: tx * TILE + 4, y: ty * TILE + 4, s: stepDir(ch), p: (tx * 0.37 + ty * 0.21) % 1, st: 1 });
   }
   C._art = { area, z, box: FR, water, slopes, lanterns, ms: Math.round((typeof performance !== 'undefined' ? performance.now() : 0) - t0) };
   return { canvas: cv, ox: MX, oy: MY };
@@ -803,7 +854,7 @@ export function drawLive(c, C, ox, oy, t, simT, st) {
     const pts = [];
     for (let k = 0; k <= 2 * z; k++) { pts.push([sx * (z - k) + px * k, sy * (z - k) + py * k]); if (k) pts.push([sx * (z - k) - px * k, sy * (z - k) - py * k]); }
     for (const [x, y] of pts) rect(c, cx + x, cy + y + 1, 1, 1, DARK);
-    for (const [x, y] of pts) rect(c, cx + x, cy + y, 1, 1, '#e8f6c0');
+    for (const [x, y] of pts) rect(c, cx + x, cy + y, 1, 1, s.st ? '#ffe9a8' : '#e8f6c0');
   }
   // svampar (trycks ihop när bollen studsar)
   const m0 = can('mush0z' + z, () => N.mushroomBumper(false, z)), m1 = can('mush1z' + z, () => N.mushroomBumper(true, z));
@@ -838,6 +889,13 @@ export function drawLive(c, C, ox, oy, t, simT, st) {
     const p = slidePos(s, simT), X = Math.round(ox + p.x * z), Y = Math.round(oy + p.y * z);
     rect(c, X - 5 * z, Y + 3 * z, 13 * z, 3 * z, DARK); rect(c, X - 3 * z, Y + 6 * z, 9 * z, z, DARK);
     if (bs) c.drawImage(bs.k, X - bs.ax, Y + 5 * z - bs.ay);
+  }
+  // portalerna: ljuset virvlar i mitten
+  for (const p of C.portals || []) {
+    const X = Math.round(ox + p.x * z), Y = Math.round(oy + p.y * z), col = p.ch === 'P' || p.ch === 'Q' ? '#7fe8d8' : '#d0a8f0';
+    glow(c, X, Y, 6 * z, col, 0.8 + Math.sin(t * 3 + p.x) * 0.2);
+    for (let k = 0; k < 3; k++) { const a = t * 2.4 + (k * Math.PI * 2) / 3 + (p.ch === 'Q' || p.ch === 'Y' ? Math.PI : 0), r = (2 + ((t * 1.5 + k) % 1) * 2.4) * z; rect(c, Math.round(X + Math.cos(a) * r), Math.round(Y + Math.sin(a) * r), 1, 1, col); }
+    rect(c, X, Y, 1, 1, '#ffffff');
   }
   // lyktorna flämtar (lyktorna står i px från banans hörn)
   A.lanterns.forEach((l, i) => glow(c, ox + l.x, oy + l.y, 10 + Math.round(Math.sin(t * 3 + i) * 1.5), '#ffd27a', 0.9 + Math.sin(t * 7.3 + i * 2) * 0.25));

@@ -15,7 +15,10 @@ const has = (C, ch) => C.hole.map.some((r) => r.includes(ch));
 export function challenges(C) {
   const par = C.hole.par, n = Math.max(1, par - 1);
   const stone = C.circles.some((c) => c.mat === 'stone') || C.segs.some((s) => s.mat === 'stone');
-  const studs = stone ? { k: 'stone', txt: L(['Bounce off a stone', 'Studsa i en sten']) }
+  const steps = C.hole.map.some((r) => /[NEUW]/.test(r));
+  const studs = C.portals?.length && !steps ? { k: 'portal', txt: L(['Roll through a portal', 'Rulla genom en portal']) }
+    : steps ? { k: 'step', txt: L(['Bounce up the steps', 'Studsa uppför trappan']) }
+    : stone ? { k: 'stone', txt: L(['Bounce off a stone', 'Studsa i en sten']) }
     : C.slides.length ? { k: 'stone', txt: L(['Bump a mine cart', 'Studsa i en gruvvagn']) }
       : C.circles.some((c) => c.mat === 'mush') ? { k: 'mush', txt: L(['Bounce on a mushroom', 'Studsa på en svamp']) }
         : C.spins.length ? { k: 'spin', txt: L(['Spin the turnstile', 'Snurra vändkorset']) }

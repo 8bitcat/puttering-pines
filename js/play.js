@@ -61,7 +61,7 @@ function events(ev, ghost = false) {
   for (const e of ev) {
     if (ghost) continue;
     // utmaningarna (utmaning.js): vad bollen har varit med om under hålet
-    if (e.t === 'wood' || e.t === 'stone' || e.t === 'mush' || e.t === 'spin' || e.t === 'tree') { P.tr.hit[e.t] = true; if (e.t === 'wood') P.tr.wood++; }
+    if (e.t === 'wood' || e.t === 'stone' || e.t === 'mush' || e.t === 'spin' || e.t === 'tree' || e.t === 'portal' || e.t === 'step') { P.tr.hit[e.t] = true; if (e.t === 'wood') P.tr.wood++; }
     else if (e.t === 'sand') P.tr.sand = true;
     else if (e.t === 'water') P.tr.water = true;
     const v = Math.min(1, (e.v || 60) / 220);
@@ -72,8 +72,14 @@ function events(ev, ghost = false) {
     else if (e.t === 'sand') play('sand', 0.7);
     else if (e.t === 'bridge') play('bro', 0.6);
     else if (e.t === 'tunnel') play('stam', 0.8);
+    else if (e.t === 'portal') { play('upplast', 0.5, 1.4); portalFx(e.x, e.y); portalFx(e.x2, e.y2); }
+    else if (e.t === 'step') play('studsplatta', 0.45, 1.25);
     else if (e.t === 'cup') sunk();
   }
+}
+// portalen: ett virvlande sken där bollen går in och där den kommer ut
+function portalFx(x, y) {
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, v = 30 + (i % 3) * 12; P.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: G.t, col: ['#7fe8d8', '#d0a8f0', PAL.white][i % 3], life: 0.35 + (i % 4) * 0.06 }); }
 }
 // plasket: en stänkkrona uppåt och droppar som faller tillbaka (ringarna och bollen som sjunker ritas i drawPlay)
 function splash(x, y) {

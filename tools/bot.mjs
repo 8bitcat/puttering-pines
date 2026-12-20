@@ -37,7 +37,7 @@ export function solve(hole, { depth = 5, beam = 6, ang = ANG } = {}) {
 export function lint(h) {
   const err = [], m = h.map, at = (x, y) => (y < 0 || y >= m.length || x < 0 || x > 23 ? '#' : m[y][x]);
   if (m.length > 36) err.push(`${m.length} rader (högst 36)`);
-  m.forEach((r, y) => { if (r.length !== 24) err.push(`rad ${y} är ${r.length} tecken`); const bad = r.replace(/[#.sw=><^vRLTomSO1234ABCD]/g, ''); if (bad) err.push(`rad ${y}: okänt tecken "${bad}"`); });
+  m.forEach((r, y) => { if (r.length !== 24) err.push(`rad ${y} är ${r.length} tecken`); const bad = r.replace(/[#.sw=><^vRLTomSO1234ABCDPQXYNEUW]/g, ''); if (bad) err.push(`rad ${y}: okänt tecken "${bad}"`); });
   const all = m.join('');
   for (const c of 'SO') { const n = all.split(c).length - 1; if (n !== 1) err.push(`${n} st ${c}`); }
   for (const c of '1234') {
@@ -45,6 +45,7 @@ export function lint(h) {
     if (n > 1) err.push(`${n} st mynning ${c}`);
     if (n === 1 && !all.includes(pair)) err.push(`mynning ${c} saknar ${pair}`);
   }
+  for (const [a, b] of [['P', 'Q'], ['X', 'Y']]) { const na = all.split(a).length - 1, nb = all.split(b).length - 1; if (na > 1 || nb > 1 || na !== nb) err.push(`portalen ${a}/${b}: ${na}/${nb}`); }
   const solid = (c) => '#RLABCD'.includes(c);
   m.forEach((r, y) => [...r].forEach((c, x) => {
     if ((y === 0 || y === m.length - 1 || x === 0 || x === 23) && c !== '#') err.push(`kanten (${x},${y}) är "${c}"`);

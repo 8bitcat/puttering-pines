@@ -465,3 +465,23 @@ function bigMushroom(squish) {
   if (stemH > 4) { s.d[(h - 3) * w + f0 + 2] = hexc('#cfc6a8'); s.d[(h - 2) * w + f0 + 4] = hexc('#cfc6a8'); }
   return selout(s, INK_W, 0.5);
 }
+
+// ---------- ruinens pelare: en kort, bruten kolonn med räfflor, mossa på toppen och en sten vid foten ----------
+export function pillar(seed, sz = 1) {
+  const w = 9, hgt = [12, 17, 23][sz] + (seed % 2) * 2, s = mk(w + 4, hgt + 3), tn = T.rock;
+  // foten (bredare platta)
+  for (let x = 0; x < w + 2; x++) { put(s, x + 1, hgt + 1, tn[x < 2 ? 3 : x > w - 1 ? 0 : 1]); put(s, x + 1, hgt, tn[x < 2 ? 4 : x > w - 1 ? 1 : 2]); }
+  // stammen med räfflor: ljus till vänster, skugga till höger
+  for (let y = 2; y < hgt; y++) for (let x = 0; x < w; x++) {
+    let k = x < 2 ? 4 : x < 4 ? 3 : x < 7 ? 2 : 1;
+    if (x === 2 || x === 5) k--;   // räfflor
+    if (hash2(x, y, seed + 31) % 11 === 0) k = Math.max(0, k - 1);
+    put(s, x + 2, y, tn[k]);
+  }
+  // bruten topp: en ojämn kant
+  for (let x = 0; x < w; x++) { const cut = 2 + (hash2(x, seed, 33) % 3) - (x > 5 ? 1 : 0); for (let y = 0; y < cut; y++) put(s, x + 2, y, 0); put(s, x + 2, cut, tn[4]); }
+  for (let x = 1; x < w - 1; x++) if (hash2(x, seed, 34) % 3) put(s, x + 2, 2 + (hash2(x, seed, 33) % 3) - (x > 5 ? 1 : 0) + 1, T.moss[x % 3]);
+  for (let y = 4; y < hgt - 1; y += 3) if (hash2(y, seed, 35) % 2) put(s, 2 + (y % 2 ? 0 : 1), y, T.moss[1]);
+  s.ax = (w + 4) >> 1; s.ay = hgt + 2;
+  return selout(s, INK_S, 0.35);
+}

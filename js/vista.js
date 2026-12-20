@@ -624,7 +624,7 @@ const VIG = {
     rect(g, ex - 5, ey - 5, ew + 10, 4, PAL.wd1); rect(g, ex - 5, ey - 5, ew + 10, 1, PAL.wd0); rect(g, ex - 5, ey - 2, ew + 10, 1, PAL.wd3);
     for (const xx of [ex - 9, ex + ew + 7]) { rect(g, xx, ey + 4, 1, eh - 4, PAL.wd3); rect(g, xx - 1, ey + 2, 3, 3, broken ? PAL.st2 : '#ffd870'); px(g, xx, ey + 3, broken ? PAL.st3 : '#fff6c8'); }
   },
-  ruins(g, w, h) {
+  ruins(g, w, h, broken) {
     vgrad(g, 0, 0, w, 26, [[0, '#f4c47a'], [0.6, '#f8dc9c'], [1, '#e8eec0']]);
     treeline(g, w, 26, FAR, 5, 9, 4, 11);
     ground(g, w, h, 26, '#6aa648', '#4a8a3a');
@@ -645,6 +645,9 @@ const VIG = {
     ellipse(g, 50, h - 5, 2, 3, (nx, ny) => (nx * nx + ny * ny < 0.3 ? PAL.st2 : PAL.st0));
     for (let i = 0; i < 10; i++) px(g, 31 + i * 2, h - 9, PAL.gr2);
     pine(g, w - 5, 40, 18, MID, 12);
+    if (broken) {   // rasmassor i bågen
+      for (let i = 0; i < 14; i++) { const hh = hash2(i, 4, 11); rock(g, 12 + (hh % 24), h - 14 - ((hh >>> 8) % 12), 4 + (hh % 4), 3 + (hh % 3), false); }
+    }
   },
   marsh(g, w, h) {
     vgrad(g, 0, 0, w, 30, [[0, '#8cb8b4'], [1, '#d8e6d0']]);

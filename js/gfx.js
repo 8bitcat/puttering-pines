@@ -369,6 +369,7 @@ export const BALLS = {
   glod: { a: PAL.au1, b: PAL.rd1, o: PAL.rd3 },
   guld: { a: PAL.au0, b: PAL.au2, o: PAL.au3 },
   is: { a: PAL.wa0, b: PAL.wa2, o: PAL.wa4 },
+  run: { a: '#c6c2b0', b: '#807d71', o: '#2a2925', dots: '#5fd0c0' },
   spok: { a: '#e8e4ff', b: '#a89ee0', o: '#4a4380' },
   svamp: { a: PAL.rd1, b: PAL.rd2, o: PAL.rd3, dots: PAL.white },
   natt: { a: '#5a5f8a', b: '#33375c', o: '#14162a', dots: PAL.au0 },

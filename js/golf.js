@@ -10,6 +10,9 @@
 //   A B C D  sneda hörn i skogskanten: A = skog uppe till vänster, B = uppe till höger, C = nere till vänster, D = nere till höger
 // Banan kan också ha snurrande stockar: spin: [{ x, y, len, w }] (rutor, px, radianer/s) och glidande stenar:
 // slide: [{ x, y, dx, dy, w }] (fram och tillbaka dx,dy rutor).
+// Ruinen: P ↔ Q och X ↔ Y är portaler (bollen går in i den ena och kommer ut ur den andra med samma fart och riktning).
+//   N E U W  studssteg (trappsteg) som stiger mot norr, öster, söder (U = ned på skärmen) och väster: rullar bollen
+//   uppför trappan studsar den upp en nivå med minst STEP_V i trappans riktning; nedför hoppar den ner och får lite fart.
 
 export const TILE = 8;
 export const R = 2.5;                 // bollens radie
@@ -19,7 +22,10 @@ export const CUP_R = 4;
 const SOLID = new Set(['#', 'R', 'L']);
 const DIAG = { A: ['t', 'l'], B: ['t', 'r'], C: ['b', 'l'], D: ['b', 'r'] };
 const ICE_FR = 35;   // vinterparkens is (sanden i dagens hål 24 dec–6 jan): bollen glider
-const FRICTION = { '.': 120, S: 120, O: 120, s: 560, '=': 135, '>': 120, '<': 120, '^': 120, v: 120, T: 120, o: 120, m: 120, '1': 120, '2': 120, '3': 120, '4': 120 };
+const PORTAL_PAIR = { P: 'Q', Q: 'P', X: 'Y', Y: 'X' };
+const STEPS = { N: [0, -1], E: [1, 0], U: [0, 1], W: [-1, 0] };
+export const STEP_V = 175;
+const FRICTION = { P: 120, Q: 120, X: 120, Y: 120, N: 125, E: 125, U: 125, W: 125,  '.': 120, S: 120, O: 120, s: 560, '=': 135, '>': 120, '<': 120, '^': 120, v: 120, T: 120, o: 120, m: 120, '1': 120, '2': 120, '3': 120, '4': 120 };
 const SLOPE = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], v: [0, 1] };
 const SLOPE_A = 95;
 const REST = { wood: 0.72, stone: 0.82, tree: 0.6, mush: 1.0, spin: 0.85 };
@@ -39,7 +45,8 @@ export function compile(hole) {
   const map = hole.map.map((r) => r.replace(/\r/g, ''));
   const rows = map.length, cols = Math.max(...map.map((r) => r.length));
   const at = (x, y) => (y < 0 || y >= rows || x < 0 || x >= cols ? '#' : map[y][x] ?? '#');
-  const C = { ice: !!hole.winter, hole, cols, rows, w: cols * TILE, h: rows * TILE, at, segs: [], circles: [], mouths: {}, tunnels: [], spins: [], slides: [], tee: null, cup: null, grid: null };
+  const C = { ice: !!hole.winter, hole, cols, rows, w: cols * TILE, h: rows * TILE, at, segs: [], circles: [], mouths: {}, tunnels: [], portals: [], spins: [], slides: [], tee: null, cup: null, grid: null };
+  const pts = {};
   const seg = (x1, y1, x2, y2, mat) => C.segs.push({ x1, y1, x2, y2, mat });
   // raka kanter: varje solid ruta (och den solida halvan av ett snett hörn) mot en öppen granne
   const edges = { h: new Map(), v: new Map() };   // h: rad-kant y → [x0..x1], v: kolumn-kant x → [y0..y1]
@@ -65,6 +72,7 @@ export function compile(hole) {
     if (ch === 'm') C.circles.push({ x: cx, y: cy, r: 4, mat: 'mush' });
     if (ch === 'S') C.tee = { x: cx, y: cy };
     if (ch === 'O') C.cup = { x: cx, y: cy };
+    if (PORTAL_PAIR[ch]) pts[ch] = { ch, x: cx, y: cy, tx: x, ty: y };
     if ('1234'.includes(ch)) {
       // mynningens riktning: bort från stammens kropp (en granne som är L)
       let out = null;
@@ -76,6 +84,7 @@ export function compile(hole) {
   for (const [k, set] of edges.h) { const [y, mat] = k.split('|'); runs([...set]).forEach(([a, b]) => seg(a * TILE, +y * TILE, (b + 1) * TILE, +y * TILE, mat)); }
   for (const [k, set] of edges.v) { const [x, mat] = k.split('|'); runs([...set]).forEach(([a, b]) => seg(+x * TILE, a * TILE, +x * TILE, (b + 1) * TILE, mat)); }
   for (const [a, b] of [['1', '2'], ['3', '4']]) if (C.mouths[a] && C.mouths[b]) C.tunnels.push({ a: C.mouths[a], b: C.mouths[b] });
+  for (const [a, b] of [['P', 'Q'], ['X', 'Y']]) if (pts[a] && pts[b]) { pts[a].to = pts[b]; pts[b].to = pts[a]; C.portals.push(pts[a], pts[b]); }
   for (const s of hole.spin || []) C.spins.push({ x: s.x * TILE + TILE / 2, y: s.y * TILE + TILE / 2, len: s.len || 28, w: s.w || 1.2, a0: s.a0 || 0 });
   for (const s of hole.slide || []) C.slides.push({ x: s.x * TILE + TILE / 2, y: s.y * TILE + TILE / 2, dx: (s.dx || 0) * TILE, dy: (s.dy || 0) * TILE, w: s.w || 1, r: s.r || 5 });
   if (!C.tee || !C.cup) throw new Error(`banan ${hole.id}: saknar S eller O`);
@@ -111,13 +120,14 @@ function flow(C) {
     }
     // stammarna: mynningarna är grannar
     for (const t of C.tunnels) for (const [p, o] of [[t.a, t.b], [t.b, t.a]]) if (p.tx === x && p.ty === y) { const k = o.ty * C.cols + o.tx; if (d + 2 < D[k]) { D[k] = d + 2; q.push([o.tx, o.ty]); } }
+    for (const p of C.portals) if (p.tx === x && p.ty === y) { const o = p.to, k = o.ty * C.cols + o.tx; if (d + 1 < D[k]) { D[k] = d + 1; q.push([o.tx, o.ty]); } }
   }
   return D;
 }
 export const tileAt = (C, px, py) => C.at(Math.floor(px / TILE), Math.floor(py / TILE));
 
 // ---------- bollen ----------
-export function newBall(C) { return { x: C.tee.x, y: C.tee.y, vx: 0, vy: 0, moving: false, strokes: 0, t: 0, from: { x: C.tee.x, y: C.tee.y }, sunk: false, inTunnel: null, safe: { x: C.tee.x, y: C.tee.y }, shotT: 0 }; }
+export function newBall(C) { return { x: C.tee.x, y: C.tee.y, vx: 0, vy: 0, moving: false, strokes: 0, t: 0, from: { x: C.tee.x, y: C.tee.y }, sunk: false, inTunnel: null, safe: { x: C.tee.x, y: C.tee.y }, shotT: 0, portal: null }; }
 // o: { power: 1 (Stenklubban 1.25), slope: 1 (Rotkroken 0.6) }
 export function shoot(C, b, angle, power, o = {}) {
   if (b.moving || b.sunk) return false;
@@ -178,6 +188,14 @@ export function step(C, b, o = {}, ev = null) {
   // backe
   const sl = SLOPE[ch];
   if (sl) { const a = SLOPE_A * (o.slope ?? 1); b.vx += sl[0] * a * DT; b.vy += sl[1] * a * DT; }
+  // studssteget: uppför trappan skjuts bollen upp en nivå, från fel håll studsar den mot kanten
+  const stp = STEPS[ch], stKey = stp ? Math.floor(b.x / TILE) + ',' + Math.floor(b.y / TILE) : null;
+  if (stp && b.stepOn !== stKey) {
+    const along = b.vx * stp[0] + b.vy * stp[1];
+    if (along > 4) { const add = Math.max(along, STEP_V) - along; b.vx += stp[0] * add; b.vy += stp[1] * add; ev?.push({ t: 'step', x: b.x, y: b.y }); }
+    else if (along < -4) { b.vx -= stp[0] * 22; b.vy -= stp[1] * 22; }   // nedför: bollen hoppar ner ett steg och får lite fart
+    b.stepOn = stKey;
+  } else if (!stp) b.stepOn = null;
   // hålets sug: en långsam boll nära kanten rullar ner
   const hx = C.cup.x - b.x, hy = C.cup.y - b.y, hd = Math.hypot(hx, hy);
   if (hd < CUP_R + 3 && hd > 0.01) { const sp = Math.hypot(b.vx, b.vy); if (sp < 90) { const k = 420 * DT * (1 - hd / (CUP_R + 3)); b.vx += (hx / hd) * k; b.vy += (hy / hd) * k; } }
@@ -222,6 +240,14 @@ export function step(C, b, o = {}, ev = null) {
       ev?.push({ t: 'tunnel', x: m.x, y: m.y }); return;
     }
   }
+  // portalerna: in i den ena, ut ur den andra med samma fart (inte tillbaka in direkt)
+  if (b.portal && Math.hypot(b.x - b.portal.x, b.y - b.portal.y) > 7) b.portal = null;
+  if (!b.portal) for (const p of C.portals) {
+    if (Math.hypot(b.x - p.x, b.y - p.y) < 4) {
+      const o = p.to; b.x = o.x + (b.x - p.x); b.y = o.y + (b.y - p.y); b.portal = o;
+      ev?.push({ t: 'portal', x: p.x, y: p.y, x2: o.x, y2: o.y }); break;
+    }
+  }
   // hålet
   const d = Math.hypot(C.cup.x - b.x, C.cup.y - b.y);
   sp = Math.hypot(b.vx, b.vy);
@@ -241,6 +267,8 @@ export function runShot(C, b, angle, power, o = {}, wantPath = false) {
   return { ev, path };
 }
 export const cloneBall = (b) => ({ ...b, from: { ...b.from }, safe: { ...b.safe }, inTunnel: b.inTunnel ? { ...b.inTunnel } : null });
+export const isStep = (ch) => !!STEPS[ch];
+export const stepDir = (ch) => STEPS[ch] || null;
 
 // ---------- slagen som text (spökbollen sparas så på servern): "a,p;a,p" med vinkel i tusendels radianer och kraft i tusendelar
 export const packShot = (angle, power) => [Math.round((((angle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) * 1000), Math.round(Math.max(0, Math.min(1, power)) * 1000)];
