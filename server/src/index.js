@@ -338,6 +338,12 @@ export default {
       if (!karta) return svar({ ok: false, fel: 'karta' });
       return svar(await hub.banaSpara(id, karta, heltal(d.slag, 1, 20), nu));
     }
+    // anmäl ett delat hål (App Review 1.2): hålet tas bort direkt och samma karta kan inte delas igen
+    if (sok === '/bana/anmal') {
+      const kod = String(d.kod || '');
+      if (!/^\d{6}$/.test(kod)) return svar({ ok: false, fel: 'kod' });
+      return svar(await hub.banaAnmal(id, kod, nu));
+    }
     if (sok === '/bort') return svar(await hub.bort(id));
     return svar({ ok: false, fel: 'okänd adress' }, 404);
   },
@@ -371,7 +377,8 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS rekord (id TEXT NOT NULL, hal TEXT NOT NULL, slag INTEGER NOT NULL, spok TEXT, t INTEGER NOT NULL, PRIMARY KEY (id, hal));
       CREATE TABLE IF NOT EXISTS banor (kod TEXT PRIMARY KEY, id TEXT NOT NULL, karta TEXT NOT NULL, slag INTEGER NOT NULL, t INTEGER NOT NULL, spelad INTEGER NOT NULL DEFAULT 0);
-      CREATE INDEX IF NOT EXISTS banor_id ON banor (id, t);`);
+      CREATE INDEX IF NOT EXISTS banor_id ON banor (id, t);
+      CREATE TABLE IF NOT EXISTS banor_anmald (karta TEXT PRIMARY KEY, kod TEXT NOT NULL, av TEXT NOT NULL, t INTEGER NOT NULL);`);
     // äldre tabell (från Quillmoor-kopian): lägg till kolumnerna som saknas
     const finns = new Set(this.rader('PRAGMA table_info(spelare)').map((c) => c.name));
     for (const [k, typ] of [['slag', 'INTEGER'], ['par', 'INTEGER'], ['poang', 'INTEGER'], ['spok', 'TEXT'], ['rpush', 'TEXT']]) if (!finns.has(k)) this.sql.exec(`ALTER TABLE spelare ADD COLUMN ${k} ${typ}`);
@@ -525,6 +532,7 @@ export class Hub extends DurableObject {
     const jag = this.jag(id, nu);
     if (!jag) return { ok: false, fel: 'id' };
     const k = karta.join('\n'), fanns = this.rad('SELECT kod FROM banor WHERE id = ? AND karta = ?', id, k);
+    if (this.rad('SELECT 1 AS x FROM banor_anmald WHERE karta = ?', k)) return { ok: false, fel: 'anmald' };
     if (fanns) { this.sql.exec('UPDATE banor SET slag = MIN(slag, ?) WHERE kod = ?', slag, fanns.kod); return { ok: true, kod: fanns.kod }; }
     const b = new Uint32Array(1); let kod = null;
     for (let i = 0; i < 200 && !kod; i++) { crypto.getRandomValues(b); const c = String(100000 + (b[0] % 900000)); if (!this.rad('SELECT 1 AS x FROM banor WHERE kod = ?', c)) kod = c; }
@@ -533,6 +541,13 @@ export class Hub extends DurableObject {
     const n = this.rad('SELECT COUNT(*) AS n FROM banor WHERE id = ?', id).n;
     if (n > MAX_BANOR) this.sql.exec('DELETE FROM banor WHERE kod IN (SELECT kod FROM banor WHERE id = ? ORDER BY t LIMIT ?)', id, n - MAX_BANOR);
     return { ok: true, kod };
+  }
+  banaAnmal(id, kod, nu) {
+    const r = this.rad('SELECT karta FROM banor WHERE kod = ?', kod);
+    if (!r) return { ok: true };
+    this.sql.exec('INSERT OR IGNORE INTO banor_anmald (karta, kod, av, t) VALUES (?, ?, ?, ?)', r.karta, kod, id, nu);
+    this.sql.exec('DELETE FROM banor WHERE kod = ?', kod);
+    return { ok: true };
   }
   banaHamta(kod) {
     const r = this.rad('SELECT b.karta, b.slag, s.namn FROM banor b LEFT JOIN spelare s ON s.id = b.id WHERE b.kod = ?', kod);

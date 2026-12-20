@@ -27,6 +27,7 @@
 //   vanner.rekordCachad(hal)         samma sak ur localStorage, utan nätanrop (eller null)
 //   await vanner.banaSpara({ karta, slag }) → { ok, kod }   ett eget hål (s8): samma karta ger samma kod
 //   await vanner.banaHamta(kod)      → { ok, kod, karta, slag, namn } | { ok:false, fel:'kod'|'nat' }
+//   await vanner.banaAnmal(kod)      → { ok }   anmäl ett delat hål: servern tar bort det
 //   vanner.vecka(dag?, bak?)         ISO-veckan «2026-W51» för ett datum (i dag om utelämnat), bak = veckor bakåt
 //   vanner.delaLank()                https://putteringpines.8bitcat.io/v/<kod>, eller null utan kod
 //   vanner.kodUrLank(text)           sex siffror ur «putteringpines://v/123456», en https-länk eller inskriven text, annars null
@@ -163,6 +164,9 @@ export const vanner = {
       if (j && j.fel === 'id' && (await this.reg())) j = await anrop('POST', '/bana', { id: this.id(), karta, slag });
       return j && j.ok ? { ok: true, kod: j.kod } : { ok: false, fel: j ? String(j.fel || 'karta') : 'nat' };
     } catch { return { ok: false, fel: 'nat' }; }
+  },
+  async banaAnmal(kod) {
+    try { const j = await anrop('POST', '/bana/anmal', { id: this.id(), kod: siffror(kod) }); return { ok: !!j?.ok }; } catch { return { ok: false }; }
   },
   async banaHamta(kod) {
     try {

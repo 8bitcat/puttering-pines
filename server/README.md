@@ -24,6 +24,7 @@ JSON in och ut. CORS släpper in `capacitor://localhost`, `https://putteringpine
 | `GET /rekord?id=&hal=` | | `{ ok, rader:[{ kod, namn, slag, spok }] }` – kompisarnas bästa på hålet, bäst först, högst 30 |
 | `POST /bana` | `{ id, karta:[rader], slag }` – ett eget hål som sänkts i provrundan | `{ ok, kod }` (sex siffror; samma karta ger samma kod) |
 | `GET /bana?kod=` | | `{ ok, kod, karta, slag, namn }` – hålet och byggarens smeknamn, eller `fel:'kod'` |
+| `POST /bana/anmal` | `{ id, kod }` – anmäl ett delat hål | `{ ok }` – hålet tas bort direkt, och samma karta kan inte delas igen (`fel:'anmald'`) |
 | `GET /b/<kod>` | | landningssida för ett delat hål → `putteringpines://bana/<kod>` + App Store-länk |
 | `POST /bort` | `{ id }` | `{ ok }` – tar bort allt om installationen |
 | `GET /v/<kod>` | | landningssida (skogsfärger, «Play Puttering Pines with me») med «Open Puttering Pines» → `putteringpines://v/<kod>` + App Store-länk |

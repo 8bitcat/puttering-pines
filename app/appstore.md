@@ -47,12 +47,13 @@ Gjort av 8bitcat.
 
 **What's New**
 ```
-Pine Putt har fått ett nytt namn och en vinterdräkt!
-• Vinterparken: från 24 december till 6 januari ligger dagens hål i snö med hal is och snölyktor.
-• Större hål: varje bana fyller nu skärmen, så att bollen och hindren syns tydligt.
-• Guiden låter dig trycka på de riktiga knapparna, och startskärmen har text under varje ikon.
-• Nya animationer: banvakten svingar, bollen sjunker ner i hålet, plaskar i bäcken och mossfolket bär in den.
-• Större knappar överallt, en kraftbåge runt bollen och en tydligare butik.
+Sex delar av parken, 54 hål och nya sätt att spela!
+• Ruinen, Dimkärret och Grantoppen: 27 nya hål med portaler, vass, dimma och vind.
+• Spela tillsammans: 2–4 spelare turas om på samma telefon.
+• Bygg ett eget hål och dela det med kompisarna som en kod.
+• Kompisarnas spökbollar på alla parkens hål, och en notis när någon slår ditt rekord.
+• Mossfolkets by: bygg 11 saker runt stugan för kottar.
+• Nytt: Lyktbollarna som lyser i den mörka gruvan.
 ```
 
 **Keywords**

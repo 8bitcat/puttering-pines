@@ -148,6 +148,9 @@ try {
   check((await post('/bana', { id: A.id, karta: KARTA.map((r, i) => (i === 5 ? r.replace('..', 'RX') : r)), slag: 3 })).fel === 'karta', 'okända tecken nekas');
   check((await post('/bana', { id: 'ej-registrerad-0000000000', karta: KARTA, slag: 3 })).fel === 'id', 'oregistrerad installation: fel id');
   check((await get('/bana?kod=000001')).fel === 'kod', 'okänd kod: fel kod');
+  check((await post('/bana/anmal', { id: B.id, kod: e1.kod })).ok, 'B anmäler hålet');
+  check((await get(`/bana?kod=${e1.kod}`)).fel === 'kod', 'ett anmält hål går inte att hämta');
+  check((await post('/bana', { id: A.id, karta: KARTA, slag: 3 })).fel === 'anmald', 'samma karta kan inte delas igen efter en anmälan');
   const lb = await fetch(`${URL_}/b/${e1.kod}`), lbt = await lb.text();
   check(lb.status === 200 && lbt.includes(`putteringpines://bana/${e1.kod}`) && lbt.includes('hole I built'), 'GET /b/<kod>: landningssida som öppnar hålet i spelet');
 

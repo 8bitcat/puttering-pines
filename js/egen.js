@@ -69,7 +69,7 @@ export async function hamtaKod(kod) {
 async function dela() {
   if (!harProvat()) { play('fel'); say1(L(['Sink the ball in a test round first.', 'Sänk bollen i en provrunda först.']), 'bad'); return; }
   const r = await vanner.banaSpara({ karta: karta(), slag: S.egen.slag || 3 });
-  if (!r?.ok) { play('fel'); say1(L(['Could not reach the server.', 'Kunde inte nå servern.']), 'bad'); return; }
+  if (!r?.ok) { play('fel'); say1(r?.fel === 'anmald' ? L(['This hole was reported and cannot be shared.', 'Hålet har anmälts och kan inte delas.']) : L(['Could not reach the server.', 'Kunde inte nå servern.']), 'bad'); return; }
   S.egen.kod = r.kod; persist(); G.st8('egen_dela');
   const msg = L(['Play the mini golf hole I built in Pine Putt! Code {0} {1}', 'Spela minigolfhålet jag byggde i Pine Putt! Kod {0} {1}'], r.kod, `https://putteringpines.8bitcat.io/b/${r.kod}`);
   try { await shareMsg(msg); } catch { /* avbrutet */ }
@@ -151,7 +151,7 @@ export function registerEgen(M) {
 
   // efter ett eget hål
   M.egenKlar = (c, d) => {
-    const r = modal(c, 214, d.own ? 150 : 140, null, null);
+    const r = modal(c, 214, d.own ? 150 : 166, null, null);
     const cx = r.x + r.w / 2;
     text(c, d.ok ? L([d.strokes === 1 ? 'Hole in one!' : '{0} strokes', d.strokes === 1 ? 'Hole in one!' : '{0} slag'], d.strokes) : L(['The moss folk carried it in', 'Mossfolket bar in den']), cx, r.y + 2, { align: 'c', scale: 2, color: PAL.wd3 });
     let y = r.y + 26;
@@ -165,6 +165,15 @@ export function registerEgen(M) {
       button(c, r.x, by, bw, 22, L(['Again', 'Igen']), () => spelaKod(d), { kind: 'gold', icon: 'retry' });
       button(c, r.x + bw + 4, by, bw, 22, L(['Home', 'Hem']), () => { G.close(); G.leave(); }, { kind: 'cream', icon: 'home' });
       button(c, r.x, by + 26, r.w, 22, L(['Build your own', 'Bygg ett eget']), () => { G.close(); G.leave(); G.show('egen'); }, { kind: 'cream', icon: 'hammer' });
+      // anmäl hålet (App Review 1.2): servern tar bort det direkt
+      const ay = r.y + r.h - 76;
+      (G.anchor ||= {}).egenAnmal = { x: r.x + r.w / 2 - 50, y: ay, w: 100, h: 18 };
+      button(c, r.x + r.w / 2 - 50, ay, 100, 18, L(['Report hole', 'Anmäl hålet']), async () => {
+        const a = await vanner.banaAnmal(d.kod);
+        play(a.ok ? 'stang' : 'fel');
+        say1(a.ok ? L(['Thanks. The hole has been removed.', 'Tack. Hålet är borttaget.']) : L(['Could not reach the server.', 'Kunde inte nå servern.']), a.ok ? undefined : 'bad');
+        if (a.ok) { G.close(); G.leave(); }
+      }, { kind: 'dark' });
     }
   };
 }

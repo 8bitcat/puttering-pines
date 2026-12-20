@@ -29,6 +29,7 @@ await pg.route('**/putteringpines.8bitcat.io/**', (r) => {
   const u = new URL(r.request().url()); anrop.push({ vag: u.pathname, q: u.search, body: r.request().postDataJSON?.() ?? null });
   let body = { kod: '123456', vanner: [] };
   if (u.pathname === '/bana' && r.request().method() === 'POST') body = { ok: true, kod: '424242' };
+  if (u.pathname === '/bana/anmal') body = { ok: true };
   if (u.pathname === '/bana' && r.request().method() === 'GET') body = { ok: true, kod: '654321', karta: VAN, slag: 2, namn: 'Amber Fox' };
   return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 });
@@ -99,6 +100,9 @@ await pg.waitForFunction(() => window.__pp.G.modal === 'egenKlar', null, { timeo
 await pg.waitForTimeout(400);
 await bild('egen-8-van-klar.png');
 ok(await q(() => window.__pp.G.mdata.namn === 'Amber Fox'), 'resultatet jämför med vännen');
+ok(await klick('egenAnmal'), 'knappen «Anmäl hålet» finns på vännens hål');
+await pg.waitForTimeout(500);
+ok(anrop.some((a) => a.vag === '/bana/anmal' && a.body?.kod === '654321') && !(await q(() => window.__pp.G.modal)), 'Anmäl skickar koden till servern och stänger rutan');
 ok(await q((f0) => JSON.stringify({ c: window.__pp.S.cones, h: window.__pp.S.holes }) === f0, fore), 'egna hål ger inga kottar och rör inte parkens rekord');
 ok(!errs.length, 'inga fel' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await br.close(); srv.close?.();

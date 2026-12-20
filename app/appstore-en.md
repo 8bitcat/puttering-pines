@@ -46,12 +46,13 @@ Made by 8bitcat.
 
 **What's New**
 ```
-Pine Putt has a new name and a winter coat!
-• Winter park: from December 24 to January 6, today's hole lies in snow with slippery ice and snow lanterns.
-• Bigger holes: every course now fills the screen, so the ball and the obstacles are easy to see.
-• The guide lets you tap the real buttons, and the home screen has labels on every icon.
-• New animations: the ranger swings, the ball drops into the cup, splashes in the brook and the moss folk carry it in.
-• Bigger buttons everywhere, a power ring around the ball and a clearer shop.
+Six parts of the park, 54 holes and new ways to play!
+• The Ruins, Misty Marsh and Pine Peak: 27 new holes with portals, reeds, fog and wind.
+• Play together: 2–4 players take turns on one phone.
+• Build your own hole and share it with friends as a code.
+• Friends' ghost balls on every park hole, and a note when someone beats your record.
+• The moss folk's village: build 11 things around the cabin with pinecones.
+• New: Lantern Balls that glow in the dark mine.
 ```
 
 **Keywords**
