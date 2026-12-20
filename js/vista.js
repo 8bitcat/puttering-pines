@@ -6,6 +6,7 @@
 import { PAL, rect, hash2, dither, drawBall, glow } from './gfx.js';
 import { text, textW } from './font.js';
 import { drawMoss, drawRangerBig, drawWalker, mossSprite } from './folk.js';
+import { drawVillage } from './by.js';
 
 const ok = typeof document !== 'undefined';
 const canvas = (w, h) => { const k = document.createElement('canvas'); k.width = Math.max(1, w); k.height = Math.max(1, h); const g = k.getContext('2d'); g.imageSmoothingEnabled = false; return [k, g]; };
@@ -320,6 +321,7 @@ export function drawHomeScene(c, t, o) {
     cloud(c, cx, cy, cw, i);
   }
   c.drawImage(land, 0, 0);
+  drawVillage(c, L, t);   // mossfolkets by (s6)
   // rök ur skorstenen
   const ch = { x: L.cab.x + L.cab.w - 5, y: L.cab.base - L.cab.wallH - L.cab.roofH - 4 };
   for (let i = 0; i < 6; i++) {
@@ -366,6 +368,7 @@ export function drawHomeScene(c, t, o) {
     const on = Math.sin(t * 1.7 + i * 1.9);
     if (on > 0.1) { glow(c, fx, fy, 4, '#d8ff7a', on); rect(c, fx, fy, 1, 1, on > 0.6 ? '#f4ffb0' : '#b8e070'); }
   }
+  return L;
 }
 function cloud(c, x, y, w, i) {
   const rows = [[0.25, 0.6, '#7a5070'], [0.1, 0.85, '#a05a6e'], [0, 1, '#d87a6a'], [0.15, 0.9, '#f4a070']];

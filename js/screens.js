@@ -20,6 +20,7 @@ import { drawMoss, drawMossGuide } from './folk.js';
 import { isWinter } from './winter.js';
 import { CH_CONES, chMask, chBox } from './utmaning.js';
 import { registerParty, party, endParty } from './sallskap.js';
+import { registerBy, byOpen, byBuilt, byCanBuild, villageHit, BYGGEN } from './by.js';
 
 const openUrl = (u) => { try { window.open(u, '_blank'); } catch { /* ok */ } };
 function countdown() { const d = new Date(), m = new Date(d); m.setHours(24, 0, 0, 0); const s = Math.max(0, Math.floor((m - d) / 1000)); const p = (n) => String(n).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; }
@@ -60,7 +61,12 @@ export function drawHome(c, dt) {
   const x = V.cx, w = V.cw, t = G.t;
   const ph = 204, py = V.H - V.bot - ph - 4, logoBot = V.top + 56;
   const horizon = Math.round(Math.max(logoBot + 40, Math.min(py - 46, logoBot + (py - logoBot) * 0.42)));
-  drawHomeScene(c, t, { W: V.W, H: V.H, x, w, horizon, py, logoBot, ball: S.ball });
+  const HL = drawHomeScene(c, t, { W: V.W, H: V.H, x, w, horizon, py, logoBot, ball: S.ball });
+  // mossfolkets by (s6): skylten vid stugan öppnar byn, och första gången byn öppnas visas den direkt
+  if (HL && byOpen()) {
+    const vh = villageHit(HL); hit(vh.x, vh.y, vh.w, vh.h, () => G.show('by')); anchor('by', vh.x, vh.y, vh.w, vh.h);
+    if (!S.seen.byIntro && !G.modal && !G.guide) { S.seen.byIntro = 1; persist(); G.show('by', { intro: 1 }); G.st8('by_oppnad'); }
+  }
   // loggan på en hängande, snidad träskylt
   const ly = V.top + 8, lw = Math.min(w - 16, 200), lx = Math.round(V.W / 2 - lw / 2);
   drawLogo(c, lx, ly, lw, 46, t);
@@ -78,19 +84,23 @@ export function drawHome(c, dt) {
   let gtxt = '', gf = 0;
   if (goal.kind === 'repair') { gtxt = L(['Repair {0}: {1}/{2}', 'Laga {0}: {1}/{2}'], L(AREAS[goal.area].name), Math.min(S.cones, goal.cost), goal.cost); gf = S.cones / goal.cost; }
   else if (goal.kind === 'finish') { gtxt = L(['Finish {0}: {1} holes left', 'Klara {0}: {1} hål kvar'], L(AREAS[goal.area].name), goal.left); gf = doneIn(goal.area) / holesIn(goal.area).length; }
+  else if ((goal.kind === 'soon' || goal.kind === 'all') && byOpen() && byBuilt() < BYGGEN.length) { gtxt = L(['Moss Folk Village: {0}/{1} built', 'Mossfolkets by: {0}/{1} byggt'], byBuilt(), BYGGEN.length); gf = byBuilt() / BYGGEN.length; }
   else if (goal.kind === 'soon' || goal.kind === 'all') { gtxt = L(['All open parts repaired! ★ {0}', 'Alla öppna delar lagade! ★ {0}'], totalStars()); gf = 1; }
+  const goalBy = (goal.kind === 'soon' || goal.kind === 'all') && byOpen() && byBuilt() < BYGGEN.length;
   text(c, gtxt, ix, py + 23, { color: PAL.cr1 });
   bar(c, ix, py + 34, iw, gf);
-  hit(ix, py + 20, iw, 22, () => G.go('map'));
+  hit(ix, py + 20, iw, 22, () => (goalBy ? G.show('by') : G.go('map')));
   let y = py + 46;
   // huvudknappen: nästa hål; när allt är spelat «Laga …» om kottarna räcker, annars det hål som ger flest nya stjärnor
   const nh = nextHole(), canFix = !nh && goal.kind === 'repair' && S.cones >= goal.cost, rh = !nh && !canFix ? replayHole() : null;
   if (goal.kind === 'repair' && S.cones >= goal.cost && !S.seen['lagakan_' + goal.area]) { S.seen['lagakan_' + goal.area] = 1; persist(); G.st8('laga_kan'); G.st8('laga_kan_' + goal.area); }
-  const main = nh ? { t: L(['Play', 'Spela']), ic: 'play', go: () => playHole(nh), sub: `${L(AREAS[nh.area].name)} · ${L(['hole {0}', 'hål {0}'], nh.n)} · ${L(nh.name)}` }
+  const byB = !nh && !canFix && goal.kind !== 'repair' && byCanBuild() ? BYGGEN.find((b) => !S.by?.[b.id] && S.cones >= b.cost) : null;
+  const main = byB ? { t: L(['Build in the village', 'Bygg i byn']), ic: 'hammer', go: () => G.show('by'), sub: `${L(byB.name)} · ${L(['{0} pinecones', '{0} kottar'], byB.cost)}` }
+    : nh ? { t: L(['Play', 'Spela']), ic: 'play', go: () => playHole(nh), sub: `${L(AREAS[nh.area].name)} · ${L(['hole {0}', 'hål {0}'], nh.n)} · ${L(nh.name)}` }
     : canFix ? { t: L(['Repair {0} · {1}', 'Laga {0} · {1}'], L(AREAS[goal.area].name), goal.cost), ic: 'hammer', go: () => { G.go('map'); doRepair(goal.area); }, sub: L(['Nine new holes and a gift from the moss folk', 'Nio nya hål och en gåva från mossfolket']) }
     : rh ? { t: L(['Replay', 'Spela om']), ic: 'play', go: () => playHole(rh), sub: `${L(rh.name)} · ${'★'.repeat(S.holes[rh.id]?.stars || 0)}${'☆'.repeat(3 - (S.holes[rh.id]?.stars || 0))} · ${L(['more pinecones', 'fler kottar'])}` }
     : { t: L(['Park map', 'Parkkartan']), ic: 'play', go: () => G.go('map'), sub: L(['Replay holes for more stars', 'Spela om hål för fler stjärnor']) };
-  button(c, ix, y, iw, 32, main.t, main.go, { kind: 'gold', icon: main.ic, scale: 2, dot: canFix });
+  button(c, ix, y, iw, 32, main.t, main.go, { kind: 'gold', icon: main.ic, scale: 2, dot: canFix || !!byB });
   anchor('play', ix, y, iw, 32);
   y += 34;
   text(c, main.sub, x + w / 2, y, { align: 'c', color: PAL.cr2 });
@@ -263,6 +273,7 @@ function doRepair(a) {
 // ---------- rutorna ----------
 export const M = {};
 registerParty(M);
+registerBy(M);
 // ---------- kottarna flyger till räknaren (startskärmen och spelskärmen anmäler G.anchor.cones) ----------
 const FLY = 0.75;
 export function flyCones(n, x, y) { if (n > 0) G.fly = { n, x, y, t: G.t }; }
