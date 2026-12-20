@@ -57,6 +57,12 @@ export function leaveHole() { P = null; music('meny'); G.go('home'); }
 export function restartHole() { if (!P) return; const { hole, opts } = P; startHole(hole, opts); }
 
 const fx = () => clubFx(P.club);
+// kompisens spökboll kommer från servern en stund efter att hålet öppnats: byts bara in innan första slaget
+export function swapGhost(holeId, g) {
+  if (!P || P.hole.id !== holeId || P.opts.daily || P.opts.party || P.shots.length || P.ball.moving || !g?.shots?.length) return false;
+  P.ghost = { name: g.name, shots: g.shots, ball: newBall(P.C), trail: [], sunkAt: 0 };
+  return true;
+}
 function events(ev, ghost = false) {
   for (const e of ev) {
     if (ghost) continue;

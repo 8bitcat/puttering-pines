@@ -115,6 +115,27 @@ try {
   await post('/van', { id: R.id, kod: G.kod });
   check((await get(`/vanner?id=${G.id}`)).vanner.some((x) => x.namn === 'Ranger'), 'smeknamn saknas → «Ranger»');
 
+  // ---- rekord på parkens hål (s5): kompisarnas spökbollar + push när en kompis slår ditt rekord ----
+  const HN = ['Stone Steps', 'Stenstegen'];
+  const h1 = await post('/hal', { id: A.id, hal: 'm3', slag: 3, spok: SPOK, hn: HN, nyckel, torr: true });
+  check(h1.ok && h1.rekord === true && h1.push.length === 0, '/hal: A sätter sitt första rekord på m3 (ingen att slå)');
+  const h2 = await post('/hal', { id: B.id, hal: 'm3', slag: 4, spok: SPOK, hn: HN, nyckel, torr: true });
+  check(h2.ok && h2.rekord && h2.push.length === 0, 'B gör 4: A (3) är bättre → ingen push');
+  const h3 = await post('/hal', { id: B.id, hal: 'm3', slag: 2, spok: '10,500', hn: HN, nyckel, torr: true });
+  const rA = h3.push?.find((x) => x.kod === A.kod);
+  check(h3.ok && h3.rekord && rA?.text === 'Amber Fox slog ditt rekord på Stenstegen (2 slag). Tävla mot spökbollen!', `B gör 2: A får push på svenska («${rA?.text}»)`);
+  const h4 = await post('/hal', { id: B.id, hal: 'm3', slag: 2, hn: HN, nyckel, torr: true });
+  check(h4.ok && h4.rekord === false && h4.push.length === 0, 'lika bra igen: inget nytt rekord');
+  const rk = await get(`/rekord?id=${A.id}&hal=m3`);
+  check(rk.ok && rk.rader.length === 1 && rk.rader[0].kod === B.kod && rk.rader[0].slag === 2 && rk.rader[0].spok === '10,500', 'GET /rekord: A ser B:s bästa (2) med spökbollen');
+  const h5 = await post('/hal', { id: B.id, hal: 'm3', slag: 1, hn: HN, nyckel, torr: true });
+  check(h5.ok && h5.rekord && h5.push.length === 0, 'B gör 1: A var redan slagen → ingen ny push');
+  const h6 = await post('/hal', { id: A.id, hal: 'm3', slag: 1, hn: HN, nyckel, torr: true });
+  check(h6.ok && h6.rekord && h6.push.length === 0, 'A gör 1: B (1) är inte slagen (lika) → ingen push');
+  check((await post('/hal', { id: A.id, hal: 'x', slag: 2 })).fel === 'hal', "/hal med trasigt hål → fel:'hal'");
+  check((await get(`/rekord?id=${A.id}&hal=DROP`)).status === 400, 'GET /rekord med trasigt hål nekas');
+  check((await get(`/rekord?id=${A.id}&hal=b9`)).rader.length === 0, 'GET /rekord på ett hål ingen spelat: tom lista');
+
   // ---- veckoturneringen ----
   const la = await liga(A);
   const ra = la.rader?.find((x) => x.jag);

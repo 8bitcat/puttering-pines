@@ -8,6 +8,9 @@
 //   GET  /vanner?id=&dag=                                                   → {kod, vanner:[{kod, namn, rang, streak, idag, inne}]}
 //   POST /dag       {id, dag, slag, par, poang, spok, streak?, rang?}       → {ok}   (+ push till kompisarna, + veckoligan)
 //   GET  /liga?id=&vecka=                                                   → {vecka, grupp, slut, rader:[{kod, namn, poang, dagar, jag}], plats}
+//   POST /hal       {id, hal, slag, spok, hn:[en, sv]}                      → {ok, rekord}  (bästa runda på ett hål i parken,
+//                                                                              + push till kompisar vars rekord just slogs)
+//   GET  /rekord?id=&hal=                                                   → {ok, rader:[{kod, namn, slag, spok}]}  (kompisarnas bästa)
 //   POST /bort      {id}                                                    → {ok}   (tar bort allt om installationen)
 //   GET  /v/<kod>   landningssida för en delad kompislänk          GET /   → en rad text
 //   POST /test/skicka {nyckel, token} · POST /test/tillbaka {nyckel, nu, koder:[]} · POST /test/varv {nyckel, nu, nollstall?}
@@ -35,6 +38,7 @@ const TOKEN_RE = /^[0-9a-f]{64,200}$/i;
 const DAG_RE = /^\d{4}-\d{2}-\d{2}$/;
 const VECKA_RE = /^(\d{4})-W(\d{2})$/;
 const SPOK_RE = /^[0-9,;]{1,400}$/; // spökbollen: «vinkelMilli,kraftMilli;…»
+const HAL_RE = /^[a-z][0-9]{1,2}$/;  // ett hål i parken: m1, b4, g9, r3 …
 const MIN = 60e3, H = 3600e3, DAG = 24 * H;
 const MAX_VANNER = 30, INNE = 5 * MIN;
 const TB1 = 3 * DAG, TB2 = 7 * DAG, GLOM = 180 * DAG;
@@ -54,6 +58,11 @@ const TEXT = {
   slagen: {
     en: (n) => `${n} just beat your score on today's hole — race their ghost ball!`,
     sv: (n) => `${n} slog ditt resultat på dagens hål – tävla mot spökbollen!`,
+  },
+  // en kompis slog ditt rekord på ett hål i parken (h = hålets namn på mottagarens språk)
+  rekord: {
+    en: (n, s, h) => `${n} just beat your best on ${h} (${s} strokes). Race their ghost ball!`,
+    sv: (n, s, h) => `${n} slog ditt rekord på ${h} (${s} slag). Tävla mot spökbollen!`,
   },
   tillbaka: {
     en: (steg) => steg === 2 ? 'The pines are quiet without you. Your putter is waiting by the mossy creek.' : 'The moss folk have a new hole ready for you.',
@@ -123,7 +132,7 @@ async function apnsJwt(env) {
   jwt = `${h}.${k}.${b64u(sig)}`; jwtT = s;
   return jwt;
 }
-async function skickaPush(env, token, body, typ) {
+async function skickaPush(env, token, body, typ, extra = null) {
   if (!env.APNS_KEY) return { status: 0, reason: 'ingen APNS_KEY' };
   try {
     const r = await fetch(`https://api.push.apple.com/3/device/${token}`, {
@@ -132,7 +141,7 @@ async function skickaPush(env, token, body, typ) {
         authorization: `bearer ${await apnsJwt(env)}`, 'apns-topic': env.TOPIC, 'apns-push-type': 'alert', 'apns-priority': '5',
         'apns-expiration': String(Math.floor(Date.now() / 1000) + 6 * 3600), 'apns-collapse-id': typ, 'content-type': 'application/json',
       },
-      body: JSON.stringify({ aps: { alert: { title: TITEL, body }, sound: 'default' }, djup: 'dagens', typ }),
+      body: JSON.stringify({ aps: { alert: { title: TITEL, body }, sound: 'default' }, djup: 'dagens', typ, ...(extra || {}) }),
     });
     if (r.status === 200) return { status: 200 };
     const f = await r.json().catch(() => ({}));
@@ -141,6 +150,13 @@ async function skickaPush(env, token, body, typ) {
 }
 const borta = (r) => r.status === 410 || /BadDeviceToken|DeviceTokenNotForTopic|Unregistered/.test(r.reason || '');
 
+// rekordpush: en kompis slog mottagarens bästa runda på ett hål (djup: 'hal' öppnar hålet med kompisens spökboll)
+async function rekordPush(env, namn, slag, hn, hal, lista) {
+  const res = await Promise.all(lista.map((p) => skickaPush(env, p.token, text('rekord', p.sprak, namn, slag, p.sprak === 'sv' ? hn[1] : hn[0]), 'rekord', { djup: 'hal', hal })));
+  const bort = lista.filter((p, i) => borta(res[i])).map((p) => p.token);
+  if (bort.length) await hubOf(env).glomToken(bort);
+  return res;
+}
 const hubOf = (env) => env.HUB.get(env.HUB.idFromName('hub'));
 
 // kompispush: listan kommer från hubben (som redan bokfört «en per mottagare och dag»)
@@ -196,6 +212,12 @@ export default {
         const id = url.searchParams.get('id') || '', dag = url.searchParams.get('dag') || '';
         if (!ID_RE.test(id)) return svar({ ok: false, fel: 'id', kod: null, vanner: [] }, 400);
         return svar(await hub.vanner(id, dagOk(dag, nu) ? dag : null, nu));
+      }
+      if (sok === '/rekord') {
+        const id = url.searchParams.get('id') || '', hal = url.searchParams.get('hal') || '';
+        if (!ID_RE.test(id)) return svar({ ok: false, fel: 'id', rader: [] }, 400);
+        if (!HAL_RE.test(hal)) return svar({ ok: false, fel: 'hal', rader: [] }, 400);
+        return svar(await hub.rekord(id, hal, nu));
       }
       if (sok === '/liga') {
         const id = url.searchParams.get('id') || '', vecka = url.searchParams.get('vecka') || '';
@@ -276,6 +298,18 @@ export default {
       if (r.push.length) ctx.waitUntil(kompisPush(env, r.namn, p.slag, r.push));
       return svar({ ok: true });
     }
+    if (sok === '/hal') {
+      const hal = String(d.hal || '');
+      if (!HAL_RE.test(hal)) return svar({ ok: false, fel: 'hal' });
+      if (d.slag == null || !Number.isFinite(+d.slag)) return svar({ ok: false, fel: 'slag' });
+      const hn = (Array.isArray(d.hn) ? d.hn : []).slice(0, 2).map((x) => namnRen(x));
+      const p = { hal, slag: heltal(d.slag, 1, 20), spok: typeof d.spok === 'string' && SPOK_RE.test(d.spok) ? d.spok : null, hn: [hn[0] || hal, hn[1] || hn[0] || hal] };
+      const r = await hub.hal(id, p, nu);
+      if (!r.ok) return svar(r);
+      if (test && d.torr) return svar({ ok: true, rekord: r.rekord, push: r.push.map((x) => ({ kod: x.kod, text: text('rekord', x.sprak, r.namn, p.slag, x.sprak === 'sv' ? p.hn[1] : p.hn[0]) })) });
+      if (r.push.length) ctx.waitUntil(rekordPush(env, r.namn, p.slag, p.hn, hal, r.push));
+      return svar({ ok: true, rekord: r.rekord });
+    }
     if (sok === '/bort') return svar(await hub.bort(id));
     return svar({ ok: false, fel: 'okänd adress' }, 404);
   },
@@ -304,10 +338,11 @@ export class Hub extends DurableObject {
       CREATE INDEX IF NOT EXISTS liga_nr ON liga (vecka, nr);
       CREATE TABLE IF NOT EXISTS ligadag (id TEXT NOT NULL, dag TEXT NOT NULL, vecka TEXT NOT NULL, poang INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, dag));
       CREATE INDEX IF NOT EXISTS ligadag_vecka ON ligadag (vecka, id);
-      CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS rekord (id TEXT NOT NULL, hal TEXT NOT NULL, slag INTEGER NOT NULL, spok TEXT, t INTEGER NOT NULL, PRIMARY KEY (id, hal));`);
     // äldre tabell (från Quillmoor-kopian): lägg till kolumnerna som saknas
     const finns = new Set(this.rader('PRAGMA table_info(spelare)').map((c) => c.name));
-    for (const [k, typ] of [['slag', 'INTEGER'], ['par', 'INTEGER'], ['poang', 'INTEGER'], ['spok', 'TEXT']]) if (!finns.has(k)) this.sql.exec(`ALTER TABLE spelare ADD COLUMN ${k} ${typ}`);
+    for (const [k, typ] of [['slag', 'INTEGER'], ['par', 'INTEGER'], ['poang', 'INTEGER'], ['spok', 'TEXT'], ['rpush', 'TEXT']]) if (!finns.has(k)) this.sql.exec(`ALTER TABLE spelare ADD COLUMN ${k} ${typ}`);
   }
   rader(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
   rad(q, ...a) { return this.rader(q, ...a)[0] || null; }
@@ -401,6 +436,34 @@ export class Hub extends DurableObject {
     }
     return { ok: true, namn: jag.namn, push };
   }
+  // bästa rundan på ett hål i parken. Bara ett bättre resultat sparas. Push till kompisar som hade ett bättre eller
+  // lika bra rekord innan och nu är slagna (högst en rekordpush per mottagare och dag, aldrig 22–08).
+  hal(id, p, nu) {
+    const jag = this.jag(id, nu);
+    if (!jag) return { ok: false, fel: 'id' };
+    const forr = this.rad('SELECT slag FROM rekord WHERE id = ? AND hal = ?', id, p.hal);
+    if (forr && forr.slag <= p.slag) return { ok: true, rekord: false, namn: jag.namn, push: [] };
+    this.sql.exec('INSERT OR REPLACE INTO rekord (id, hal, slag, spok, t) VALUES (?, ?, ?, ?, ?)', id, p.hal, p.slag, p.spok, nu);
+    const push = [];
+    for (const f of this.rader(`SELECT s.id, s.kod, s.token, s.sprak, s.tz, s.rpush, r.slag FROM vanner v JOIN spelare s ON s.kod = v.b
+      JOIN rekord r ON r.id = s.id AND r.hal = ? WHERE v.a = ? AND s.token IS NOT NULL`, p.hal, jag.kod)) {
+      if (f.slag <= p.slag) continue;                         // kompisen är fortfarande bättre
+      if (forr && forr.slag < f.slag) continue;               // kompisen var redan slagen
+      const l = lokal(nu, f.tz);
+      if (l.h < 8 || l.h >= 22 || f.rpush === l.dag) continue;
+      this.sql.exec('UPDATE spelare SET rpush = ? WHERE id = ?', l.dag, f.id);
+      push.push({ kod: f.kod, token: f.token, sprak: f.sprak });
+    }
+    return { ok: true, rekord: true, namn: jag.namn, push };
+  }
+  // kompisarnas bästa runda på ett hål, bäst först
+  rekord(id, hal, nu) {
+    const jag = this.jag(id, nu);
+    if (!jag) return { ok: false, fel: 'id', rader: [] };
+    const rader = this.rader(`SELECT s.kod, s.namn, r.slag, r.spok FROM vanner v JOIN spelare s ON s.kod = v.b JOIN rekord r ON r.id = s.id AND r.hal = ?
+      WHERE v.a = ? ORDER BY r.slag, r.t LIMIT 30`, hal, jag.kod);
+    return { ok: true, rader };
+  }
   // veckoturneringen: min grupp (30 åt gången i den ordning man kom in) och dess tabell
   liga(id, vecka, nu) {
     const jag = this.jag(id, nu);
@@ -422,6 +485,7 @@ export class Hub extends DurableObject {
     const r = this.rad('SELECT kod FROM spelare WHERE id = ?', id);
     if (r) { this.sql.exec('DELETE FROM vanner WHERE a = ? OR b = ?', r.kod, r.kod); this.sql.exec('DELETE FROM spelare WHERE id = ?', id); }
     this.sql.exec('DELETE FROM liga WHERE id = ?', id); this.sql.exec('DELETE FROM ligadag WHERE id = ?', id);
+    this.sql.exec('DELETE FROM rekord WHERE id = ?', id);
     return { ok: true };
   }
   glomToken(tokens) { for (const t of tokens) this.sql.exec('UPDATE spelare SET token = NULL WHERE token = ?', t); }
@@ -432,6 +496,7 @@ export class Hub extends DurableObject {
     this.sql.exec('DELETE FROM liga WHERE vecka < ?', gammal); this.sql.exec('DELETE FROM ligadag WHERE vecka < ?', gammal);
     this.sql.exec('DELETE FROM liga WHERE id IN (SELECT id FROM spelare WHERE sedd < ?)', nu - GLOM);
     this.sql.exec('DELETE FROM ligadag WHERE id IN (SELECT id FROM spelare WHERE sedd < ?)', nu - GLOM);
+    this.sql.exec('DELETE FROM rekord WHERE id IN (SELECT id FROM spelare WHERE sedd < ?)', nu - GLOM);
     this.sql.exec('DELETE FROM vanner WHERE a IN (SELECT kod FROM spelare WHERE sedd < ?) OR b IN (SELECT kod FROM spelare WHERE sedd < ?)', nu - GLOM, nu - GLOM);
     this.sql.exec('DELETE FROM spelare WHERE sedd < ?', nu - GLOM);
   }

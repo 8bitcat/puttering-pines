@@ -8,7 +8,7 @@ import { L, LANG, setLang } from './i18n.js';
 import { AREAS, AREA_ORDER, CLUBS, CLUB_ORDER, BALL_INFO, BALL_ORDER, TRAIL_INFO, TRAIL_ORDER, GIFTS, MORE, CUP_PRIZE } from './data.js';
 import { S, persist, today, addDays, weekOf, streakNow, streakAtRisk, freezeLeft, giftReady, takeGift, owns, season, PRODUCTS, ORDER, nick, rollNick, rank, holesIn, starsIn, doneIn, areaState, repairArea, nextHole, nextGoal, hasItem, buyItem, bagOffer, totalStars } from './state.js';
 import { play, soundOn, musicOn, setMusic, setSfx } from './sound.js';
-import { startHole } from './play.js';
+import { startHole, swapGhost } from './play.js';
 import { buy, restore, priceText } from './shop.js';
 import { notisOn, setNotis, askOnce, declineAsk } from './notify.js';
 import { vanner } from './vanner.js';
@@ -31,7 +31,12 @@ const anchor = (k, x, y, w, h) => { (G.anchor ||= {})[k] = { x, y, w, h }; };
 export function playHole(h) {
   endParty();
   const rec = S.holes[h.id], shots = rec?.shots ? strToShots(rec.shots) : [];
-  startHole(h, { ghost: shots.length ? { name: L(['Your best', 'Ditt bästa']), shots } : null, onDone: (r) => G.onHoleDone(r) });
+  const mine = shots.length ? { name: L(['Your best', 'Ditt bästa']), shots, slag: rec.best } : null;
+  // en kompis som klarat hålet lika bra eller bättre springer som spökboll i stället (s5)
+  const kompis = (f) => (f && f.spok && f.slag && (!mine || f.slag <= mine.slag) ? { name: f.namn || '?', shots: strToShots(f.spok), slag: f.slag } : null);
+  const g0 = kompis(vanner.rekordCachad(h.id));
+  startHole(h, { ghost: g0 || mine, onDone: (r) => G.onHoleDone(r) });
+  vanner.rekord(h.id).then((f) => { const g = kompis(f); if (g && (!g0 || g.slag !== g0.slag || g.name !== g0.name)) swapGhost(h.id, g); }).catch(() => {});
 }
 export function playDaily(ghost = null, date = today()) {
   endParty();

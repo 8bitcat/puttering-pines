@@ -65,6 +65,8 @@ G.onHoleDone = (r) => {
   if (r.chal) { const rc = record(h.id, r.chal); chal = rc.list; if (rc.fresh) { chCones = addCones(rc.fresh * CH_CONES); for (let i = 0; i < rc.fresh; i++) G.st8('utmaning_klar'); if (chal.every((c) => c.done)) G.st8('utmaningar_alla'); } persist(); }
   G.show('result', { title: scoreName(r.strokes, r.par), strokes: r.strokes, par: r.par, stars: r.picked ? 0 : res.stars, cones: res.cones + chCones, chal, chCones, note, ghost: r.ghost, next: areaDone ? null : next, t0: G.t, hole: h, picked: r.picked });
   if (first) G.st8('forsta_vinst');
+  // nytt eget rekord → servern (kompisarna ser spökbollen, och den vars rekord slogs får en notis)
+  if (!r.picked && (res.first || res.best) && r.shots) vanner.hal({ hal: h.id, slag: Math.min(20, r.strokes), spok: r.shots, hn: h.name }).catch(() => {});
   if (res.first && h.n === 3 && h.area === 'meadow') G.st8('hal3_klar');
   if (res.first && h.n === 9) G.st8('del_' + h.area + '_klar');
   if (areaDone) play('trofe');
@@ -109,7 +111,13 @@ function boot() {
   ready = true;
   markDay();
   startShop((k) => { if (k) G.show('reward', { icon: 'check', title: productName(k), body: L(['Thank you! Your purchase is ready.', 'Tack! Ditt köp är klart.']) }); });
-  startNotify((djup) => { if (G.screen !== 'play') { if (S.daily[today()]) G.show('daily'); else playDaily(); } });
+  startNotify((djup, data) => {
+    if (G.screen === 'play') return;
+    // «X slog ditt rekord på …» öppnar just det hålet med kompisens spökboll
+    const h = djup === 'hal' && HOLES.find((x) => x.id === data?.hal);
+    if (h && S.holes[h.id]) { G.close?.(); playHole(h); G.st8('rekord_notis'); return; }
+    if (S.daily[today()]) G.show('daily'); else playDaily();
+  });
   ambience('amb_skog');
   // första starten går rakt in i första hålet med guiden (ingen inloggning, inga frågor)
   if (!isNew && !S.seen.guide && (S.seen.guideStep || 0) >= 3) G.guide = S.seen.guideStep;   // fortsätt guiden på startskärmen

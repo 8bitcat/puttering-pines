@@ -21,6 +21,10 @@
 //                                    dagar, jag }], plats, cachad } | null. Utan vecka = innevarande vecka i min tidszon.
 //                                    grupp/plats = null om jag inte spelat den veckan. slut = söndag 20:00 UTC (ms).
 //                                    (utan nät: senast hämtade svaret för samma vecka med cachad:true, eller null)
+//   await vanner.hal({ hal, slag, spok, hn })  mitt bästa på ett av parkens hål (hal = 'm3', hn = [en, sv]-namnet) → { ok, rekord }
+//                                    Servern sparar bara en förbättring och pushar kompisar vars rekord just slogs.
+//   await vanner.rekord(hal)         kompisarnas bästa på hålet: → { kod, namn, slag, spok } (den bästa) | null
+//   vanner.rekordCachad(hal)         samma sak ur localStorage, utan nätanrop (eller null)
 //   vanner.vecka(dag?, bak?)         ISO-veckan «2026-W51» för ett datum (i dag om utelämnat), bak = veckor bakåt
 //   vanner.delaLank()                https://putteringpines.8bitcat.io/v/<kod>, eller null utan kod
 //   vanner.kodUrLank(text)           sex siffror ur «putteringpines://v/123456», en https-länk eller inskriven text, annars null
@@ -121,12 +125,36 @@ export const vanner = {
       const j = await anrop('POST', '/bort', { id: this.id() });
       if (!j || !j.ok) return { ok: false, fel: 'nat' };
       const reg = lasJson('reg') || {};
-      for (const k of ['id', 'kod', 'vanner', 'vantar', 'liga']) ta(k);
+      for (const k of ['id', 'kod', 'vanner', 'vantar', 'liga', 'rekord']) ta(k);
       skriv('reg', JSON.stringify(reg));
       const r = await this.reg();
       return { ok: true, kod: r?.kod || null };
     } catch { return { ok: false, fel: 'nat' }; }
   },
+
+  // ---- rekord på parkens hål (kompisarnas spökbollar) ----
+  async hal({ hal, slag, spok, hn }) {
+    try {
+      if (!this.kod()) return { ok: false, fel: 'id' };
+      const body = { id: this.id(), hal, slag, spok, hn };
+      let j = await anrop('POST', '/hal', body);
+      if (j && j.fel === 'id' && (await this.reg())) j = await anrop('POST', '/hal', body);
+      return j && j.ok ? { ok: true, rekord: !!j.rekord } : { ok: false, fel: j ? String(j.fel || 'hal') : 'nat' };
+    } catch { return { ok: false, fel: 'nat' }; }
+  },
+  async rekord(hal) {
+    try {
+      if (!this.kod() || !(this.cachad()?.vanner?.length)) return null;   // inga kompisar: inget att hämta
+      const j = await anrop('GET', `/rekord?id=${encodeURIComponent(this.id())}&hal=${encodeURIComponent(hal)}`);
+      if (!j || !j.ok || !Array.isArray(j.rader)) return this.rekordCachad(hal);
+      const b = j.rader.filter((r) => r && r.spok).sort((x, y) => x.slag - y.slag)[0] || null;
+      const c = lasJson('rekord') || {};
+      if (b) c[hal] = { kod: b.kod, namn: b.namn, slag: b.slag, spok: b.spok }; else delete c[hal];
+      skriv('rekord', JSON.stringify(c));
+      return b;
+    } catch { return null; }
+  },
+  rekordCachad(hal) { const c = lasJson('rekord'); return (c && c[hal]) || null; },
 
   async taBort(kod) {
     try {

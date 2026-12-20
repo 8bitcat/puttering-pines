@@ -20,6 +20,8 @@ JSON in och ut. CORS släpper in `capacitor://localhost`, `https://putteringpine
 | `GET /vanner?id=&dag=` | | `{ kod, vanner:[…] }` |
 | `POST /dag` | `{ id, dag, slag, par, poang, spok, streak?, rang? }` | `{ ok }` |
 | `GET /liga?id=&vecka=` | | `{ vecka, grupp, slut, rader:[{ kod, namn, poang, dagar, jag }], plats }` |
+| `POST /hal` | `{ id, hal, slag, spok, hn:[en, sv] }` – mitt bästa på ett av parkens hål (`hal` = `m3`, `r9` …) | `{ ok, rekord }` (`rekord` = det var en förbättring och sparades) |
+| `GET /rekord?id=&hal=` | | `{ ok, rader:[{ kod, namn, slag, spok }] }` – kompisarnas bästa på hålet, bäst först, högst 30 |
 | `POST /bort` | `{ id }` | `{ ok }` – tar bort allt om installationen |
 | `GET /v/<kod>` | | landningssida (skogsfärger, «Play Puttering Pines with me») med «Open Puttering Pines» → `putteringpines://v/<kod>` + App Store-länk |
 | `GET /` | | 200, en rad text |
@@ -59,7 +61,7 @@ JSON in och ut. CORS släpper in `capacitor://localhost`, `https://putteringpine
 
 ## Push
 
-Pushens data: `{ djup: 'dagens', typ: 'van' | 'slagen' | 'tillbaka' }`, titel «Puttering Pines». Språk efter mottagaren.
+Pushens data: `{ djup: 'dagens', typ: 'van' | 'slagen' | 'tillbaka' }`, och för rekordpushen `{ djup: 'hal', hal, typ: 'rekord' }`, titel «Puttering Pines». Språk efter mottagaren.
 
 - **Kompispush** (vid första `/dag` för dagen), till kompisar med pushkod:
   - som inte spelat dagens hål än (`typ:'van'`): «{namn} played today's hole in {slag}. Can you beat it?» /
@@ -67,6 +69,10 @@ Pushens data: `{ djup: 'dagens', typ: 'van' | 'slagen' | 'tillbaka' }`, titel «
   - som redan spelat och fick fler slag (`typ:'slagen'`): «{namn} just beat your score on today's hole — race their
     ghost ball!» / «{namn} slog ditt resultat på dagens hål – tävla mot spökbollen!»
   - Högst en per mottagare och dag (mottagarens datum), aldrig 22–08 i mottagarens tid.
+- **Rekordpush** (vid `/hal` med nytt rekord), till kompisar med pushkod vars rekord på hålet var sämre än det nya
+  men inte redan slaget av mitt förra (`typ:'rekord'`): «{namn} just beat your best on {hål} ({slag} strokes). Race their
+  ghost ball!» / «{namn} slog ditt rekord på {hål} ({slag} slag). Tävla mot spökbollen!». Högst en per mottagare och
+  dag, aldrig 22–08. Appen öppnar då just det hålet med kompisens spökboll.
 - **Kom tillbaka** (schemalagda jobbet, se nedan): en gång efter 3 dagar utan besök och en gång efter 7, sedan tyst
   tills spelaren öppnar spelet igen. Skickas 17–20 i mottagarens tid, högst 40 per varv.
   Efter 3 dagar: «The moss folk have a new hole ready for you.» / «Mossfolket har ett nytt hål redo åt dig.»
@@ -89,7 +95,7 @@ som förut. Om ingen använder appen en timme körs inget, och då behövs inte 
 En rad per installation: id, kod, smeknamn, språk, tidszon, pushkod, rang, streak, senaste dagens resultat
 (dag, slag, par, poäng, spökboll, tid), när appen senast hördes av och bokföring för pushen (datum för senaste
 kompispush, hur många kom tillbaka-push som gått). Plus kompisparen (två koder) och veckoturneringen (vecka, ordning
-man kom in, poäng per dag). Inget annat: ingen e-post, inget riktigt namn, ingen IP-adress, ingen plats.
+man kom in, poäng per dag) och bästa resultat per hål i parken (slag, spökboll, tid). Inget annat: ingen e-post, inget riktigt namn, ingen IP-adress, ingen plats.
 
 En installation som varit tyst i 180 dagar tas bort helt, ligorna efter ~5 veckor (cronen). `POST /bort { id }` tar
 bort allt direkt. Senaste körningen av det schemalagda jobbet ligger i tabellen `meta`.
