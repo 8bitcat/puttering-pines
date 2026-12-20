@@ -29,8 +29,9 @@ export const PRODUCTS = {
   sasong: { once: true, usd: '$6.99', icon: 'calendar' },
   vaska: { once: true, usd: '$4.99', icon: 'shop', cones: 300 },
   kottpase: { usd: '$1.99', cones: 150, icon: 'kotte' },
+  lykta: { once: true, usd: '$1.99', icon: 'ball' },   // Lyktbollarna (p6): 4 bollar och spåret Lyktsken som lyser i gruvan
 };
-export const ORDER = ['sasong', 'vaska', 'kottpase'];
+export const ORDER = ['sasong', 'vaska', 'lykta', 'kottpase'];
 function readKop() { try { const k = JSON.parse(localStorage.getItem(KOP_KEY) || '{}'); return { own: k.own || {}, tx: k.tx || [] }; } catch { return { own: {}, tx: [] }; } }
 export const kop = readKop();
 export function persistKop() { try { localStorage.setItem(KOP_KEY, JSON.stringify(kop)); } catch { /* ok */ } }
@@ -45,13 +46,14 @@ export function grantProduct(k) {
   if (p.once) kop.own[k] = true;
   if (p.cones) { S.cones += p.cones; }
   if (k === 'vaska') { for (const x of ['rot', 'kotte', 'mossa', 'glod']) S.owned[x] = 1; S.club = 'rot'; }
+  if (k === 'lykta') { S.ball = 'lyktgul'; S.trail = 'lyktsken'; }
   persist(); persistKop();
   return true;
 }
 export function revokeProduct(k) { if (kop.own[k]) { delete kop.own[k]; persistKop(); } }
 
 // ---------- saker (klubbor, bollar, spår) ----------
-export const hasItem = (k) => !!S.owned[k] || (season() && (BALL_INFO[k]?.season || TRAIL_INFO[k]?.season)) || unlockAll;
+export const hasItem = (k) => !!S.owned[k] || (season() && (BALL_INFO[k]?.season || TRAIL_INFO[k]?.season)) || ((BALL_INFO[k]?.kop || TRAIL_INFO[k]?.kop) && owns(BALL_INFO[k]?.kop || TRAIL_INFO[k]?.kop)) || unlockAll;
 export function buyItem(k, cost) { if (hasItem(k) || S.cones < cost) return false; S.cones -= cost; S.owned[k] = 1; persist(); return true; }
 
 // ---------- kottar ----------

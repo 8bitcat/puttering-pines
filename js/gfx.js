@@ -375,6 +375,11 @@ export const BALLS = {
   spok: { a: '#e8e4ff', b: '#a89ee0', o: '#4a4380' },
   svamp: { a: PAL.rd1, b: PAL.rd2, o: PAL.rd3, dots: PAL.white },
   natt: { a: '#5a5f8a', b: '#33375c', o: '#14162a', dots: PAL.au0 },
+  // Lyktbollarna: lys = skenets färg (play.js lyser runt bollen, starkast i gruvan och kärret)
+  lyktgul: { a: '#fff2b8', b: '#f2b840', o: '#6a3a10', lys: '#ffd86a' },
+  lysmask: { a: '#eaffd6', b: '#7ed860', o: '#1e4a22', lys: '#b8ff8a' },
+  manljus: { a: '#eef7ff', b: '#7ab8f0', o: '#1c3258', lys: '#9fd4ff' },
+  rosen: { a: '#fff0f6', b: '#f08ac0', o: '#5a1e40', lys: '#ff9ad0' },
 };
 export function drawBall(c, x, y, skin = 'vit', alpha = 1, scale = 1) {
   const B = BALLS[skin] || BALLS.vit;
@@ -388,4 +393,4 @@ export function drawBall(c, x, y, skin = 'vit', alpha = 1, scale = 1) {
   c.restore();
 }
 // spåren efter bollen
-export const TRAILS = { prickar: { col: PAL.cr1 }, lov: { col: PAL.gr3, leaf: true }, gnistor: { col: PAL.au1, spark: true }, eldflugor: { col: '#d8ff7a', fly: true }, bubblor: { col: PAL.wa0, bub: true } };
+export const TRAILS = { prickar: { col: PAL.cr1 }, lov: { col: PAL.gr3, leaf: true }, gnistor: { col: PAL.au1, spark: true }, eldflugor: { col: '#d8ff7a', fly: true }, bubblor: { col: PAL.wa0, bub: true }, lyktsken: { col: '#ffe08a', lys: true } };

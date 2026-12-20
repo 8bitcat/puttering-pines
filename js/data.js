@@ -36,16 +36,22 @@ export const BALL_INFO = {
   natt: { name: ['Night Ball', 'Nattboll'], cost: 200 },
   spok: { name: ['Ghost Ball', 'Spökboll'], season: true },
   svamp: { name: ['Toadstool Ball', 'Flugsvampsboll'], season: true },
+  // Lyktbollarna (köpet lykta): lyser, mest i den mörka gruvan och i kärret
+  lyktgul: { name: ['Lantern Ball', 'Lyktboll'], kop: 'lykta' },
+  lysmask: { name: ['Glowworm Ball', 'Lysmaskboll'], kop: 'lykta' },
+  manljus: { name: ['Moonlight Ball', 'Månskensboll'], kop: 'lykta' },
+  rosen: { name: ['Rose Lantern Ball', 'Rosenlyktboll'], kop: 'lykta' },
 };
-export const BALL_ORDER = ['vit', 'kotte', 'mossa', 'glod', 'natt', 'guld', 'is', 'run', 'dimma', 'topp', 'spok', 'svamp'];
+export const BALL_ORDER = ['vit', 'kotte', 'mossa', 'glod', 'natt', 'guld', 'is', 'run', 'dimma', 'topp', 'spok', 'svamp', 'lyktgul', 'lysmask', 'manljus', 'rosen'];
 export const TRAIL_INFO = {
   prickar: { name: ['Dots', 'Prickar'], cost: 0 },
   lov: { name: ['Leaves', 'Löv'], cost: 120 },
   eldflugor: { name: ['Fireflies', 'Eldflugor'], cost: 150 },
   gnistor: { name: ['Sparks', 'Gnistor'], season: true },
   bubblor: { name: ['Bubbles', 'Bubblor'], season: true },
+  lyktsken: { name: ['Lantern Glow', 'Lyktsken'], kop: 'lykta' },
 };
-export const TRAIL_ORDER = ['prickar', 'lov', 'eldflugor', 'gnistor', 'bubblor'];
+export const TRAIL_ORDER = ['prickar', 'lov', 'eldflugor', 'gnistor', 'bubblor', 'lyktsken'];
 
 // Dagens belöning: sju kort. Dag 7 i första veckan är Guldbollen, sedan kottar.
 export const GIFTS = [{ cones: 10 }, { cones: 15 }, { cones: 20 }, { cones: 25 }, { cones: 40, rare: true }, { cones: 30 }, { cones: 60, ball: 'guld' }];

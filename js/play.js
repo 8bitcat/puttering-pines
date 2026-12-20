@@ -177,6 +177,7 @@ export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans eg
     oy = Math.round(tH - P.camY);
   }
   const sx = (x) => ox + x * z, sy = (y) => oy + y * z;   // banans koordinater → skärmen
+  P.scr = { x: sx(b.x) * k, y: sy(b.y) * k };   // bollens plats i gränssnittets bildpunkter (för proven)
 
   // banan
   rect(c, 0, 0, WW, WH, PAL.for1);
@@ -185,10 +186,17 @@ export function drawPlay(c, dt) {   // c: gränssnittets duk (byts mot banans eg
   drawMossFolk(c, P.spect, ox, oy, G.t, P.done || (G.t - P.cheer < 2.5 && P.cheer), z);
   drawLive(c, C, ox, oy, G.t, b.t, { squish: P.squish, flagUp: P.done ? P.flagUp : 0 });
   // spåren
+  morkt = P.hole.area === 'mine' || P.hole.area === 'marsh';
   const tr = TRAILS[S.trail] || TRAILS.prickar;
   P.trail.forEach(([x, y, t], i) => {
     if (z === 1 && i % 2) return;
     const X = sx(x), Y = sy(y);
+    if (tr.lys) {   // Lyktsken: ljusprickar som slocknar efter en stund, med ett sken var fjärde
+      const age = G.t - t; if (age > 2.2) return;
+      rect(c, X, Y, 1, 1, age < 0.8 ? '#fff4c0' : '#ffd86a');
+      if (i % 4 === 0) glow(c, X, Y, (morkt ? 6 : 4) * z, '#ffd86a', (morkt ? 1.4 : 0.8) * (1 - age / 2.2));
+      return;
+    }
     if (tr.leaf) { rect(c, X, Y, 2, 1, i % 4 ? PAL.gr3 : PAL.au1); }
     else if (tr.spark) { if ((i + Math.floor(G.t * 10)) % 3) rect(c, X, Y, 1, 1, PAL.au0); }
     else if (tr.fly) { const k = Math.sin(G.t * 5 + i) > 0; rect(c, X, Y + (k ? -1 : 0), 1, 1, '#d8ff7a'); }
@@ -325,7 +333,10 @@ function aimInput(c, sx, sy, topH, botH, z, k = 1) {
 }
 // bollen: vid zoom 2 en egen rund boll på 9×9 px (inte den lilla uppskalad)
 const BALL9 = ['..ooooo..', '.oaaaaao.', 'oaWWaaamo', 'oaWaaaamo', 'oaaaaammo', 'oaaaammbo', 'oammmbbbo', '.obbbbbo.', '..ooooo..'];
+let morkt = false;   // gruvan och kärret: Lyktbollarna lyser starkare där
 function ball(c, x, y, skin, alpha = 1, z = 1) {
+  const lys = BALLS[skin]?.lys;
+  if (lys && alpha > 0.3) { const p = Math.sin(G.t * 3) * 0.12; glow(c, x, y, (morkt ? 20 : 10) * z * (1 + p * 0.5), lys, (morkt ? 2.8 : 1.4) * alpha * (1 + p)); glow(c, x, y, (morkt ? 7 : 5) * z, '#fff8ec', (morkt ? 1.8 : 1) * alpha); }
   if (z === 1) return drawBall(c, x, y, skin, alpha);
   const B = BALLS[skin] || BALLS.vit, X = Math.round(x) - 4, Y = Math.round(y) - 4;
   const col = { o: B.o, a: B.a, b: B.b, m: mixc(B.a, B.b, 0.5), W: PAL.white };

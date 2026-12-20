@@ -450,6 +450,7 @@ const PTEXT = {
   sasong: { name: ['Season Pass', 'Säsongskort'], desc: ['Double pinecones forever, all season balls and trails, and every old daily hole to replay.', 'Dubbla kottar för alltid, säsongens alla bollar och spår och alla gamla dagens hål att spela igen.'] },
   vaska: { name: ['Ranger\'s Bag', 'Banvaktens väska'], desc: ['The Root Hook (better control on slopes), 3 balls and 300 pinecones.', 'Rotkroken (bättre kontroll i backar), 3 bollar och 300 kottar.'] },
   kottpase: { name: ['Pinecone Pouch', 'Kottpåse'], desc: ['150 pinecones to repair the park faster.', '150 kottar för att laga parken snabbare.'] },
+  lykta: { name: ['Lantern Balls', 'Lyktbollarna'], desc: ['4 glowing balls and the Lantern Glow trail. Bright in the mine.', '4 lysande bollar och spåret Lyktsken. Lyser i gruvan.'] },
 };
 export const productName = (k) => L(PTEXT[k].name);
 let buying = null;
@@ -458,14 +459,14 @@ async function doBuy(k) {
   buying = k;
   const res = await buy(k);
   buying = null;
-  if (res === 'ok') { play('kop'); G.show('reward', { icon: PRODUCTS[k].icon, title: L(PTEXT[k].name), body: k === 'kottpase' ? L(['150 pinecones added. You now have {0}.', '150 kottar tillagda. Du har nu {0}.'], S.cones) : k === 'vaska' ? L(['The Root Hook is in your hand, and the balls are in the shed.', 'Rotkroken är i din hand, och bollarna ligger i boden.']) : L(['Double pinecones from now on, new balls and trails, and the archive is open.', 'Dubbla kottar från och med nu, nya bollar och spår, och arkivet är öppet.']) }); }
+  if (res === 'ok') { play('kop'); G.show('reward', { icon: PRODUCTS[k].icon, title: L(PTEXT[k].name), body: k === 'kottpase' ? L(['150 pinecones added. You now have {0}.', '150 kottar tillagda. Du har nu {0}.'], S.cones) : k === 'vaska' ? L(['The Root Hook is in your hand, and the balls are in the shed.', 'Rotkroken är i din hand, och bollarna ligger i boden.']) : k === 'lykta' ? L(['The Lantern Ball and the Lantern Glow trail are on. Switch between the four balls in the shed.', 'Lyktbollen och spåret Lyktsken är valda. Byt mellan de fyra bollarna i boden.']) : L(['Double pinecones from now on, new balls and trails, and the archive is open.', 'Dubbla kottar från och med nu, nya bollar och spår, och arkivet är öppet.']) }); }
   else if (res === 'web') say1(L(['Purchases are made in the iPhone app.', 'Köp görs i iPhone-appen.']));
   else if (res === 'pending') say1(L(['Waiting for approval.', 'Väntar på godkännande.']));
   else if (res === 'error') say1(L(['The purchase did not go through.', 'Köpet gick inte igenom.']), 'bad');
 }
 async function doRestore() { const n = await restore(); say1(n === 'web' ? L(['Purchases are made in the iPhone app.', 'Köp görs i iPhone-appen.']) : n === 'error' ? L(['Could not reach the App Store.', 'Kunde inte nå App Store.']) : n > 0 ? L(['Purchases restored.', 'Köpen är återställda.']) : L(['Nothing to restore.', 'Inget att återställa.'])); }
 M.shop = (c, d) => {
-  const r = modal(c, 240, 362, L(['Shop', 'Butik']), G.close);
+  const r = modal(c, 240, 428, L(['Shop', 'Butik']), G.close);
   let y = r.y;
   if (d.pitch) { y += para(c, d.pitch, r.x + 2, y, r.w - 4, { color: PAL.rd2, align: 'c' }) * LINE + 4; }
   // erbjudandet först så länge det gäller; köpknapparna 26 bildpunkter höga (44 pt på en iPhone)
@@ -477,7 +478,9 @@ M.shop = (c, d) => {
     panel(c, r.x, y, r.w, h, big ? 'plank' : 'birch');
     if (mark && Math.floor(G.t * 3) % 2) { c.strokeStyle = PAL.au1; c.lineWidth = 1; c.strokeRect(r.x + 0.5, y + 0.5, r.w - 1, h - 1); }
     rect(c, r.x + 5, y + 7, 26, 26, PAL.pn4); rect(c, r.x + 6, y + 8, 24, 24, big ? PAL.pn2 : PAL.pa2);
-    if (k === 'kottpase') draw(c, SPR.kotte(), r.x + 10, y + 12); else icon(c, p.icon, r.x + 10, y + 11);
+    if (k === 'kottpase') draw(c, SPR.kotte(), r.x + 10, y + 12);
+    else if (k === 'lykta') { glow(c, r.x + 18, y + 20, 12, '#ffd86a', 1.4 + Math.sin(G.t * 3) * 0.2); drawBall(c, r.x + 18, y + 20, 'lyktgul', 1, 2); drawBall(c, r.x + 11, y + 13, 'manljus', 1, 1); drawBall(c, r.x + 25, y + 13, 'rosen', 1, 1); drawBall(c, r.x + 25, y + 28, 'lysmask', 1, 1); }
+    else icon(c, p.icon, r.x + 10, y + 11);
     text(c, L(PTEXT[k].name), r.x + 36, y + 6, { color: big ? PAL.au0 : PAL.wd3 });
     para(c, L(PTEXT[k].desc), r.x + 36, y + 17, r.w - 42, { color: big ? PAL.cr1 : PAL.for1 });
     if (k === 'vaska' && bagOffer() && !own) { const left = Math.max(0, S.bagUntil - Date.now()); text(c, L(['Starter offer · {0} h left', 'Starterbjudande · {0} h kvar'], Math.ceil(left / 3600e3)), r.x + 6, y + h - 16, { color: PAL.rd2 }); }
@@ -507,17 +510,17 @@ M.bod = (c, d) => {
     panel(c, r.x, yy, r.w - 4, rowH - 3, sel ? 'plank' : 'birch');
     if (tab === 'balls') drawBall(c, r.x + 14, yy + 14, k, 1, 2); else if (tab === 'clubs') icon(c, 'club', r.x + 4, yy + 6); else trailIcon(c, k, r.x + 6, yy + 13);
     text(c, L(info.name), r.x + 30, yy + 5, { color: sel ? PAL.au0 : PAL.wd3 });
-    const sub = own ? (sel ? L(['Selected', 'Vald']) : L(['Tap to use', 'Tryck för att välja'])) : info.cost ? L(['{0} pinecones', '{0} kottar'], info.cost) : info.season ? L(['Season Pass', 'Säsongskortet']) : info.streak ? L(['Daily gift, day 7', 'Dagens gåva, dag 7']) : info.area ? L(['Repair {0}', 'Laga {0}'], L(AREAS[info.area].name)) : '';
+    const sub = own ? (sel ? L(['Selected', 'Vald']) : L(['Tap to use', 'Tryck för att välja'])) : info.cost ? L(['{0} pinecones', '{0} kottar'], info.cost) : info.season ? L(['Season Pass', 'Säsongskortet']) : info.kop ? L(PTEXT[info.kop].name) : info.streak ? L(['Daily gift, day 7', 'Dagens gåva, dag 7']) : info.area ? L(['Repair {0}', 'Laga {0}'], L(AREAS[info.area].name)) : '';
     text(c, sub, r.x + 30, yy + 16, { color: sel ? PAL.cr1 : PAL.for1 });
     if (tab === 'clubs' && !own) para(c, '', 0, 0, 1);
     if (sel) icon(c, 'check', r.x + r.w - 24, yy + 6); else if (!own && info.cost) button(c, r.x + r.w - 58, yy + 6, 50, 16, String(info.cost), () => { if (buyItem(k, info.cost)) { play('kop'); choose(tab, k); G.st8('bod_kop'); } else if (S.days.length >= 2) { play('fel'); G.modal = 'shop'; G.mdata = { from: 'bod', mark: 'kottpase', pitch: L(['{0} more pinecones for {1}.', '{0} kottar till för {1}.'], info.cost - S.cones, L(info.name)) }; G.st8('butik_fran_bod'); } else { play('fel'); say1(L(['Not enough pinecones yet. Sink balls in few strokes to earn more.', 'Inte tillräckligt med kottar än. Sänk bollen på få slag för fler.'])); } }, { kind: S.cones >= info.cost ? 'gold' : 'dark' });
     else if (!own) icon(c, 'lock', r.x + r.w - 24, yy + 6);
-    hit(r.x, yy, r.w - 60, rowH - 3, () => { if (own) { choose(tab, k); play('upplast', 0.5); } else if (info.season) { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; } });
+    hit(r.x, yy, r.w - 60, rowH - 3, () => { if (own) { choose(tab, k); play('upplast', 0.5); } else if (info.season) { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; } else if (info.kop) { G.modal = 'shop'; G.mdata = { from: 'bod', mark: info.kop }; G.st8('butik_fran_bod'); } });
   });
   endScroll(c);
 };
 function choose(tab, k) { if (tab === 'clubs') S.club = k; else if (tab === 'balls') S.ball = k; else S.trail = k; persist(); }
-function trailIcon(c, k, x, y) { const col = { prickar: PAL.cr0, lov: PAL.gr3, eldflugor: '#d8ff7a', gnistor: PAL.au1, bubblor: PAL.wa0 }[k]; for (let i = 0; i < 5; i++) rect(c, x + i * 3, y + Math.round(Math.sin(i + G.t * 3)), 2, 2, col); }
+function trailIcon(c, k, x, y) { const col = { prickar: PAL.cr0, lov: PAL.gr3, eldflugor: '#d8ff7a', gnistor: PAL.au1, bubblor: PAL.wa0, lyktsken: '#ffe08a' }[k]; if (k === 'lyktsken') glow(c, x + 7, y + 1, 9, '#ffd86a', 0.9); for (let i = 0; i < 5; i++) rect(c, x + i * 3, y + Math.round(Math.sin(i + G.t * 3)), 2, 2, col); }
 
 // ---------- dagens belöning ----------
 M.gift = (c) => {
