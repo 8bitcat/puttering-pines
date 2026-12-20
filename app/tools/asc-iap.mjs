@@ -17,7 +17,7 @@ const HAR = path.dirname(fileURLToPath(import.meta.url)), STORE = path.join(HAR,
 const ISS = '08e19ca3-bbeb-4a09-8096-06f1e3eb6e4b', KID = '94H7H2CY53', APP = '6846880556';   // Puttering Pines
 const KEYFILE = 'C:/Users/palss/Downloads/AuthKey_94H7H2CY53.p8';
 const BILD = path.join(STORE, 'iap', 'granskning.jpg');   // butiken i spelet, iPhone 2208×1242 (tools/iap-bild.mjs)
-const REVIEW = 'Open the shop with the bag button (third round button in the bottom row of the start screen; the first hole, about one minute, must be finished once to reach the start screen). Season Pass: doubles all pinecones earned from now on, unlocks the season balls (Ghost Ball, Toadstool Ball) and trails (Sparks, Bubbles) in the Ranger\'s Shed (shop, Ranger\'s Shed button) and the archive of earlier daily holes (Today\'s hole, Archive). Ranger\'s Bag: the Root Hook club (slopes pull 40% less; choose it with the club button at the bottom left while playing), three balls (Cone, Moss, Ember) and 300 pinecones. Pinecone Pouch: 150 pinecones, used to repair parts of the park on the park map and to buy items in the Ranger\'s Shed. Restore purchases is in the shop and in the settings. The daily hole and the weekly cup are always played with the free Old Putter.';
+const REVIEW = 'Open the shop with the bag button (third round button in the bottom row of the start screen; the first hole, about one minute, must be finished once to reach the start screen). Season Pass: doubles all pinecones earned from now on, unlocks the season balls (Ghost Ball, Toadstool Ball) and trails (Sparks, Bubbles) in the Ranger\'s Shed (shop, Ranger\'s Shed button) and the archive of earlier daily holes (Today\'s hole, Archive). Ranger\'s Bag: the Root Hook club (slopes pull 40% less; choose it with the club button at the bottom left while playing), three balls (Cone, Moss, Ember) and 300 pinecones. Pinecone Pouch: 150 pinecones, used to repair parts of the park on the park map and to buy items in the Ranger\'s Shed. Restore purchases is in the shop and in the settings. Lantern Balls (1.3): four glowing balls (Lantern, Glowworm, Moonlight, Rose Lantern) and the Lantern Glow trail. They are selected automatically after the purchase and can be switched in the Ranger\'s Shed (Balls and Trails tabs); they glow brighter in the Old Mine and Misty Marsh. The daily hole and the weekly cup are always played with the free Old Putter.';
 const key = fs.readFileSync(KEYFILE, 'utf8');
 const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
 function jwt() {
@@ -49,6 +49,9 @@ const PRODUKTER = [
     'en-US': ['Ranger\'s Bag', 'Root Hook club, 3 balls, 300 pinecones'], sv: ['Banvaktens väska', 'Rotkroken, 3 bollar och 300 kottar'] } },
   { sku: PFX + 'kottpase', typ: 'CONSUMABLE', usd: 1.99, loc: {
     'en-US': ['Pinecone Pouch', '150 pinecones to repair the park'], sv: ['Kottpåse', '150 kottar för att laga parken'] } },
+  // 1.3 (p6, 2026-12-20): skickas som inAppPurchaseVersion i samma reviewSubmission som 1.3
+  { sku: PFX + 'lykta', typ: 'NON_CONSUMABLE', usd: 1.99, bild: path.join(STORE, 'iap', 'granskning-lykta.jpg'), loc: {
+    'en-US': ['Lantern Balls', '4 glowing balls and a glowing trail'], sv: ['Lyktbollarna', '4 lysande bollar och ett lysande spår'] } },
 ];
 for (const P of PRODUKTER) {
   P.namn = P.loc['en-US'][0];   // referensnamnet i App Store Connect
@@ -155,9 +158,10 @@ if (cmd === 'allt') {
     const avail = await tyst404(call('GET', `/v2/inAppPurchases/${id}/inAppPurchaseAvailability`));
     if (!avail?.data) { await call('POST', '/v1/inAppPurchaseAvailabilities', { data: { type: 'inAppPurchaseAvailabilities', attributes: { availableInNewTerritories: true }, relationships: { inAppPurchase: { data: { type: 'inAppPurchases', id } }, availableTerritories: { data: terr.map((t) => ({ type: 'territories', id: t.id })) } } } }); console.log(`  + ${terr.length} länder (inte Kina)`); }
     // granskningsbilden, när den finns
-    if (fs.existsSync(BILD)) {
+    const BP = P.bild || BILD;
+    if (fs.existsSync(BP)) {
       const bild = await tyst404(call('GET', `/v2/inAppPurchases/${id}/appStoreReviewScreenshot`));
-      if (!bild?.data) console.log('  + granskningsbild:', await laddaUppBild(id, BILD));
+      if (!bild?.data) console.log('  + granskningsbild:', await laddaUppBild(id, BP));
     }
   }
   console.log('--- läget nu:');

@@ -14,6 +14,9 @@ const prices = {};
 const st8 = (h) => { try { window.stats8?.h(h); } catch { /* ingen statistik */ } };
 let kopPagar = false;                                    // ett köp via buy() pågår (statistiken räknar det där)
 export const priceText = (k) => prices[k] || PRODUCTS[k].usd;
+// ett nytt köp (ny: true) visas först när App Store känner till det, så att självuppdateringen kan nå äldre
+// appversioner innan Apple har godkänt köpet (Lyktbollarna godkänns med 1.3)
+export const synlig = (k) => !PRODUCTS[k]?.ny || !!prices[k] || TEST || !!kop.own[k];
 
 function book(tx) {
   const id = String(tx?.productIdentifier || '');

@@ -29,7 +29,7 @@ export const PRODUCTS = {
   sasong: { once: true, usd: '$6.99', icon: 'calendar' },
   vaska: { once: true, usd: '$4.99', icon: 'shop', cones: 300 },
   kottpase: { usd: '$1.99', cones: 150, icon: 'kotte' },
-  lykta: { once: true, usd: '$1.99', icon: 'ball' },   // Lyktbollarna (p6): 4 bollar och spåret Lyktsken som lyser i gruvan
+  lykta: { once: true, ny: true, usd: '$1.99', icon: 'ball' },   // Lyktbollarna (p6): 4 bollar och spåret Lyktsken som lyser i gruvan
 };
 export const ORDER = ['sasong', 'vaska', 'lykta', 'kottpase'];
 function readKop() { try { const k = JSON.parse(localStorage.getItem(KOP_KEY) || '{}'); return { own: k.own || {}, tx: k.tx || [] }; } catch { return { own: {}, tx: [] }; } }

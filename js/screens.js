@@ -9,7 +9,7 @@ import { AREAS, AREA_ORDER, CLUBS, CLUB_ORDER, BALL_INFO, BALL_ORDER, TRAIL_INFO
 import { S, persist, today, addDays, weekOf, streakNow, streakAtRisk, freezeLeft, giftReady, takeGift, owns, season, PRODUCTS, ORDER, nick, rollNick, rank, holesIn, starsIn, doneIn, areaState, repairArea, nextHole, nextGoal, hasItem, buyItem, bagOffer, totalStars } from './state.js';
 import { play, soundOn, musicOn, setMusic, setSfx } from './sound.js';
 import { startHole, swapGhost } from './play.js';
-import { buy, restore, priceText } from './shop.js';
+import { buy, restore, priceText, synlig } from './shop.js';
 import { notisOn, setNotis, askOnce, declineAsk } from './notify.js';
 import { vanner } from './vanner.js';
 import { APP_STORE_ID, VERSION, WEB } from './config.js';
@@ -466,11 +466,11 @@ async function doBuy(k) {
 }
 async function doRestore() { const n = await restore(); say1(n === 'web' ? L(['Purchases are made in the iPhone app.', 'Köp görs i iPhone-appen.']) : n === 'error' ? L(['Could not reach the App Store.', 'Kunde inte nå App Store.']) : n > 0 ? L(['Purchases restored.', 'Köpen är återställda.']) : L(['Nothing to restore.', 'Inget att återställa.'])); }
 M.shop = (c, d) => {
-  const r = modal(c, 240, 428, L(['Shop', 'Butik']), G.close);
+  const r = modal(c, 240, ORDER.filter(synlig).length > 3 ? 428 : 362, L(['Shop', 'Butik']), G.close);
   let y = r.y;
   if (d.pitch) { y += para(c, d.pitch, r.x + 2, y, r.w - 4, { color: PAL.rd2, align: 'c' }) * LINE + 4; }
   // erbjudandet först så länge det gäller; köpknapparna 26 bildpunkter höga (44 pt på en iPhone)
-  const offer = bagOffer() && !owns('vaska'), order = offer ? ['vaska', ...ORDER.filter((k) => k !== 'vaska')] : ORDER;
+  const offer = bagOffer() && !owns('vaska'), order = (offer ? ['vaska', ...ORDER.filter((k) => k !== 'vaska')] : ORDER).filter(synlig);
   // mätning: att butiken öppnades, varifrån (märket/pitch säger varifrån) och om erbjudandet syntes
   if (!d.logged) { d.logged = true; G.st8('butik_oppnad'); G.st8('butik_fran_' + (d.from || (d.mark ? d.mark : 'ikon'))); if (offer) G.st8('erbjudande_visat'); }
   for (const k of order) {
@@ -510,12 +510,12 @@ M.bod = (c, d) => {
     panel(c, r.x, yy, r.w - 4, rowH - 3, sel ? 'plank' : 'birch');
     if (tab === 'balls') drawBall(c, r.x + 14, yy + 14, k, 1, 2); else if (tab === 'clubs') icon(c, 'club', r.x + 4, yy + 6); else trailIcon(c, k, r.x + 6, yy + 13);
     text(c, L(info.name), r.x + 30, yy + 5, { color: sel ? PAL.au0 : PAL.wd3 });
-    const sub = own ? (sel ? L(['Selected', 'Vald']) : L(['Tap to use', 'Tryck för att välja'])) : info.cost ? L(['{0} pinecones', '{0} kottar'], info.cost) : info.season ? L(['Season Pass', 'Säsongskortet']) : info.kop ? L(PTEXT[info.kop].name) : info.streak ? L(['Daily gift, day 7', 'Dagens gåva, dag 7']) : info.area ? L(['Repair {0}', 'Laga {0}'], L(AREAS[info.area].name)) : '';
+    const sub = own ? (sel ? L(['Selected', 'Vald']) : L(['Tap to use', 'Tryck för att välja'])) : info.cost ? L(['{0} pinecones', '{0} kottar'], info.cost) : info.season ? L(['Season Pass', 'Säsongskortet']) : info.kop ? (synlig(info.kop) ? L(PTEXT[info.kop].name) : L(['Coming soon', 'Kommer snart'])) : info.streak ? L(['Daily gift, day 7', 'Dagens gåva, dag 7']) : info.area ? L(['Repair {0}', 'Laga {0}'], L(AREAS[info.area].name)) : '';
     text(c, sub, r.x + 30, yy + 16, { color: sel ? PAL.cr1 : PAL.for1 });
     if (tab === 'clubs' && !own) para(c, '', 0, 0, 1);
     if (sel) icon(c, 'check', r.x + r.w - 24, yy + 6); else if (!own && info.cost) button(c, r.x + r.w - 58, yy + 6, 50, 16, String(info.cost), () => { if (buyItem(k, info.cost)) { play('kop'); choose(tab, k); G.st8('bod_kop'); } else if (S.days.length >= 2) { play('fel'); G.modal = 'shop'; G.mdata = { from: 'bod', mark: 'kottpase', pitch: L(['{0} more pinecones for {1}.', '{0} kottar till för {1}.'], info.cost - S.cones, L(info.name)) }; G.st8('butik_fran_bod'); } else { play('fel'); say1(L(['Not enough pinecones yet. Sink balls in few strokes to earn more.', 'Inte tillräckligt med kottar än. Sänk bollen på få slag för fler.'])); } }, { kind: S.cones >= info.cost ? 'gold' : 'dark' });
     else if (!own) icon(c, 'lock', r.x + r.w - 24, yy + 6);
-    hit(r.x, yy, r.w - 60, rowH - 3, () => { if (own) { choose(tab, k); play('upplast', 0.5); } else if (info.season) { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; } else if (info.kop) { G.modal = 'shop'; G.mdata = { from: 'bod', mark: info.kop }; G.st8('butik_fran_bod'); } });
+    hit(r.x, yy, r.w - 60, rowH - 3, () => { if (own) { choose(tab, k); play('upplast', 0.5); } else if (info.season) { G.modal = 'shop'; G.mdata = { mark: 'sasong' }; } else if (info.kop && synlig(info.kop)) { G.modal = 'shop'; G.mdata = { from: 'bod', mark: info.kop }; G.st8('butik_fran_bod'); } });
   });
   endScroll(c);
 };
