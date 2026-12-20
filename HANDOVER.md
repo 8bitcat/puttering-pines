@@ -8,7 +8,7 @@
   s8 Bygg ett eget hål, p6 Lyktbollarna.
 - **Servern** (putteringpines.8bitcat.io) är driftsatt med allt: `/hal`, `/rekord`, rekordpush, `/bana`, `/bana/anmal`,
   `/b/<kod>`. `cd server && node test.mjs` → SERVERTEST GODKÄNT.
-- **1.3** byggs hemma (appVersion 1.3 i app/package.json). Se BESLUT.md för byggnummer och TestFlight-läge.
+- **1.3 bygge 5** är VALID och IN_BETA_TESTING, och Carl står som INSTALLED. Använd bygge 5 (bygge 4 saknar «Anmäl hålet»).
 - **Köpet Lyktbollarna** (`io.eightbitcat.putteringpines.lykta`, 6849876794, $1.99) är READY_TO_SUBMIT med en-US + sv,
   174 länder utan Kina, granskningsbild och Review Notes.
 
