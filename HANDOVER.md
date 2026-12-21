@@ -1,45 +1,34 @@
-# Pine Putt (Puttering Pines): överlämning 2026-12-20
+# Pine Putt (Puttering Pines): överlämning 2026-12-21
 
 ## Läget nu
-- **1.2 (bygge 3) väntar på App Review**, inskick baa627bc (WAITING_FOR_REVIEW, AFTER_APPROVAL), med händelsen «Vinterparken 2026».
-- **Ingen självuppdatering förrän 1.2 är READY_FOR_SALE** (App Store-lägets regel). Den senaste ute är 1.0.7.
-- **Rapportens alla delar är byggda och committade** (34/34 utom p6, som väntar på inskicket):
-  s1 Ruinen, s2 Spela tillsammans, s5 Spökbollar på parkens hål, s6 Mossfolkets by, s7 Dimkärret och Grantoppen,
-  s8 Bygg ett eget hål, p6 Lyktbollarna.
-- **Servern** (putteringpines.8bitcat.io) är driftsatt med allt: `/hal`, `/rekord`, rekordpush, `/bana`, `/bana/anmal`,
-  `/b/<kod>`. `cd server && node test.mjs` → SERVERTEST GODKÄNT.
-- **1.3 bygge 5** är VALID och IN_BETA_TESTING, och Carl står som INSTALLED. Använd bygge 5 (bygge 4 saknar «Anmäl hålet»).
-- **Köpet Lyktbollarna** (`io.eightbitcat.putteringpines.lykta`, 6849876794, $1.99) är READY_TO_SUBMIT med en-US + sv,
-  174 länder utan Kina, granskningsbild och Review Notes.
+- **1.3 (bygge 5) väntar på App Review**: inskick 0068aad0-7192-4a0c-8b10-f29ab068e613, WAITING_FOR_REVIEW,
+  AFTER_APPROVAL, med köpet Lyktbollarna (`io.eightbitcat.putteringpines.lykta`, $1.99) i samma inskick.
+- **1.2 är ute** (READY_FOR_SALE 2026-12-21). 1.0 och 1.1 är också ute.
+- **Självuppdatering 1.0.8 är ute** med alla rapportens delar: Ruinen, Dimkärret, Grantoppen, Spela tillsammans,
+  Bygg ett eget hål (med «Anmäl hålet»), Mossfolkets by och kompisarnas spökbollar på parkens hål.
+  Lyktbollarna visas i butiken först när App Store känner till köpet (efter godkännandet).
+- **Servern** putteringpines.8bitcat.io är driftsatt med allt. `cd server && node test.mjs` → SERVERTEST GODKÄNT.
+- **Apprapporten:** 33 av 34 klara. p6 (Lyktbollarna) står som väntande tills 1.3 är godkänd.
+- Inget pågår: ingen vakt, inget bakgrundsskal, inget i byggkön eller på grafikkortet.
 
 ## Väntar på
-- **Bara Apple:** granskningen av 1.2 (bygge 3) och händelsen Vinterparken. Tornet väcker sessionen när läget ändras.
-- Inget i byggkön, inget på grafikkortet, ingen vakt eller loop och inget bakgrundsskal.
-- Avslag på 1.2: läs svaret, rätta (JS → självuppdatering, app/ → nytt bygge), skicka in igen med `asc-app.mjs skicka`.
+- **Bara Apple:** granskningen av 1.3 och köpet. Tornet väcker sessionen när läget ändras.
 
-## Vad som publiceras när 1.2 är godkänd (i den här ordningen)
-1. Kolla: `node app/tools/asc-app.mjs koll` → 1.2 READY_FOR_SALE.
-2. **Självuppdateringen** med allt byggt: `node tools/slapp.mjs 1.0.8 "<vad som är nytt>"`, sedan
-   `bash tools/push.sh origin master v1.0.8`. Den når 1.1, 1.2 och 1.3. Lyktbollarna syns inte i butiken förrän
-   App Store känner till köpet (`synlig()` i js/shop.js), så det är ofarligt att självuppdateringen kommer först.
-3. **Skapa version 1.3** i App Store Connect (POST appStoreVersions, versionString 1.3, platform IOS). asc-app.mjs har
-   inget kommando för det än. Kör sedan `asc-app.mjs version` (texterna och What's New ur app/appstore*.md),
-   `asc-app.mjs bygge` (senaste VALID 1.3-bygget) och `asc-app.mjs skicka`. Skicka tar med köp som väntar, så
-   Lyktbollarna går som inAppPurchaseVersion i samma inskick.
-4. Likhetskollen inför 1.3 är gjord: högst 8 % mot 88 spel (gränsen 30 %). Gör den igen bara om mycket kod ändras.
-5. Kryssa av mot D:\GamesProjects\APPLE-FEL.md och grundreglerna innan inskicket.
-6. `framsteg.mjs --rapport puttering-pines --klar p6` och en klart-notis.
+## När tornet väcker sessionen
+- **Godkänd:** 1.3 går ut av sig själv. Kör `node D:/GamesProjects/kontrolltorn/app/tools/framsteg.mjs --rapport
+  puttering-pines --klar p6` och en klart-notis (Lyktbollarna finns i butiken). Ingen självuppdatering behövs.
+- **Avslag:** läs svaret. Rätta det: JS-ändringar går som självuppdatering (`node tools/slapp.mjs 1.0.9 "…"`, och om
+  pushen faller på gh-kontot `bash tools/push.sh origin master v1.0.9`), ändringar i app/ kräver ett nytt bygge
+  (`wsl.exe -d Ubuntu -- bash /mnt/d/GamesProjects/puttering-pines/ios-linux/bygg.sh pines 1.3`, sedan
+  `asc-app.mjs bygge`). Skicka in igen med `node app/tools/asc-app.mjs skicka`.
+  - Gäller avslaget egna hål (riktlinje 1.2): hål delas bara privat med kod, ingen fritext, «Anmäl hålet» tar bort
+    hålet direkt och spärrar kartan. Står i Review Notes punkt 3.
+- **Nästa version** (1.4): `node app/tools/asc-app.mjs nyversion --version 1.4`, sedan `version`, `bygge`, `skicka`.
 
-## App Review: saker att känna till i 1.3
-- **Egna hål (s8) är innehåll från användare.** Hål delas bara privat med en sexsiffrig kod, och det finns ingen
-  fritext och ingen öppen lista. «Anmäl hålet» på vännens resultat tar bort hålet direkt på servern, och samma
-  karta kan inte delas igen. Nämn det i Review Notes om Apple frågar.
-- Integritetssidan (privacy.html) nämner bästa resultat per hål och delade hål. App Privacy är oförändrad
-  (spelinnehåll knutet till installations-id, redan deklarerat).
-
-## Prov (alla gröna 2026-12-20)
-`node tools/bot.mjs` (54 hål), prov-ruin, prov-sallskap, prov-spok, prov-by, prov-karr, prov-egen, prov-lykta
-(sv + en), prov-utmaning, prov-guide, prov-kop, prov-zoom, `node tools/shot.mjs en`, `cd server && node test.mjs`.
+## Bevis
+- BESLUT.md: en rad per del med commit, prov, bygge och inskicks-id.
+- Prov: `node tools/bot.mjs` (54 hål), tools/prov-*.mjs (alla gröna 2026-12-20), `node tools/shot.mjs en`,
+  `node tools/offline.mjs hang`, `cd server && node test.mjs`.
 
 ## Öppna frågor
 - Inga till Carl. Vid varje öppen fråga togs det rekommenderade valet, och raderna står i BESLUT.md.
