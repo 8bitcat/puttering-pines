@@ -1,8 +1,8 @@
 # Pine Putt (Puttering Pines): överlämning 2026-12-21
 
 ## Läget nu
-- **1.3 (bygge 5) väntar på App Review**: inskick 0068aad0-7192-4a0c-8b10-f29ab068e613, WAITING_FOR_REVIEW,
-  AFTER_APPROVAL, med köpet Lyktbollarna (`io.eightbitcat.putteringpines.lykta`, $1.99) i samma inskick.
+- **1.3 (bygge 5) är ute** (READY_FOR_SALE 2026-12-21 kväll) och köpet Lyktbollarna
+  (`io.eightbitcat.putteringpines.lykta`, $1.99) är APPROVED. Apprapporten 34/34 klar.
 - **1.2 är ute** (READY_FOR_SALE 2026-12-21). 1.0 och 1.1 är också ute.
 - **Självuppdatering 1.0.8 är ute** med alla rapportens delar: Ruinen, Dimkärret, Grantoppen, Spela tillsammans,
   Bygg ett eget hål (med «Anmäl hålet»), Mossfolkets by och kompisarnas spökbollar på parkens hål.
@@ -14,7 +14,7 @@
   `asc-app.mjs inskick`), så inget gjordes.
 
 ## Väntar på
-- **Bara Apple:** granskningen av 1.3 och köpet. Tornet väcker sessionen när läget ändras.
+- Inget. Nästa steg är en ny version (1.4) först när det finns något nytt att bygga.
 
 ## När tornet väcker sessionen
 - **Godkänd:** 1.3 går ut av sig själv. Kör `node D:/GamesProjects/kontrolltorn/app/tools/framsteg.mjs --rapport
