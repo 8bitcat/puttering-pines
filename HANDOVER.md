@@ -1,36 +1,30 @@
-# Pine Putt (Puttering Pines): överlämning 2026-12-21
+# Pine Putt (Puttering Pines): överlämning 2026-12-21 kväll
 
 ## Läget nu
-- **1.3 (bygge 5) är ute** (READY_FOR_SALE 2026-12-21 kväll) och köpet Lyktbollarna
-  (`io.eightbitcat.putteringpines.lykta`, $1.99) är APPROVED. Apprapporten 34/34 klar.
-- **1.2 är ute** (READY_FOR_SALE 2026-12-21). 1.0 och 1.1 är också ute.
-- **Självuppdatering 1.0.8 är ute** med alla rapportens delar: Ruinen, Dimkärret, Grantoppen, Spela tillsammans,
-  Bygg ett eget hål (med «Anmäl hålet»), Mossfolkets by och kompisarnas spökbollar på parkens hål.
-  Lyktbollarna visas i butiken först när App Store känner till köpet (efter godkännandet).
+- **1.3 (bygge 5) är ute** (READY_FOR_SALE 2026-12-21 kväll). 1.0, 1.1 och 1.2 är också ute.
+- **Köpet Lyktbollarna** (`io.eightbitcat.putteringpines.lykta`, $1.99) är APPROVED och syns i spelets butik
+  (shop.js visar det när App Store känner till köpet). Ingen självuppdatering behövs.
+- **Självuppdatering 1.0.8** är ute med alla rapportens delar (Ruinen, Dimkärret, Grantoppen, Spela tillsammans,
+  Bygg ett eget hål med «Anmäl hålet», Mossfolkets by, kompisarnas spökbollar).
+- **Apprapporten:** 34/34 klara (p6 bockad med framsteg.mjs 2026-12-21).
 - **Servern** putteringpines.8bitcat.io är driftsatt med allt. `cd server && node test.mjs` → SERVERTEST GODKÄNT.
-- **Apprapporten:** 33 av 34 klara. p6 (Lyktbollarna) står som väntande tills 1.3 är godkänd.
-- Inget pågår: ingen vakt, inget bakgrundsskal, inget i byggkön eller på grafikkortet.
-- Appvakten 11:21 trodde att 1.3 inte var inskickad. Den var redan inskickad 11:17 (kontrollerat med
-  `asc-app.mjs inskick`), så inget gjordes.
+- Inget pågår: ingen vakt, ingen loop, inget bakgrundsskal, inget i byggkön eller på grafikkortet.
 
 ## Väntar på
-- Inget. Nästa steg är en ny version (1.4) först när det finns något nytt att bygga.
+- Inget. Ingen version ligger hos Apple och ingen ny version är förberedd.
 
-## När tornet väcker sessionen
-- **Godkänd:** 1.3 går ut av sig själv. Kör `node D:/GamesProjects/kontrolltorn/app/tools/framsteg.mjs --rapport
-  puttering-pines --klar p6` och en klart-notis (Lyktbollarna finns i butiken). Ingen självuppdatering behövs.
-- **Avslag:** läs svaret. Rätta det: JS-ändringar går som självuppdatering (`node tools/slapp.mjs 1.0.9 "…"`, och om
-  pushen faller på gh-kontot `bash tools/push.sh origin master v1.0.9`), ändringar i app/ kräver ett nytt bygge
-  (`wsl.exe -d Ubuntu -- bash /mnt/d/GamesProjects/puttering-pines/ios-linux/bygg.sh pines 1.3`, sedan
-  `asc-app.mjs bygge`). Skicka in igen med `node app/tools/asc-app.mjs skicka`.
-  - Gäller avslaget egna hål (riktlinje 1.2): hål delas bara privat med kod, ingen fritext, «Anmäl hålet» tar bort
-    hålet direkt och spärrar kartan. Står i Review Notes punkt 3.
-- **Nästa version** (1.4): `node app/tools/asc-app.mjs nyversion --version 1.4`, sedan `version`, `bygge`, `skicka`.
+## Nästa steg (när det finns nytt innehåll)
+- JS-ändringar: självuppdatering `node tools/slapp.mjs 1.0.9 "…"` (faller pushen på gh-kontot: `bash tools/push.sh origin master v1.0.9`).
+- Ändringar i app/ eller nytt köp: version 1.4 med `node app/tools/asc-app.mjs nyversion --version 1.4`, bygge
+  `wsl.exe -d Ubuntu -- bash /mnt/d/GamesProjects/puttering-pines/ios-linux/bygg.sh pines 1.4`, sedan
+  `asc-app.mjs version`, `bygge`, `skicka` (AFTER_APPROVAL, utan att fråga). Kör `asc-testflight.mjs` efter bygget.
+- Väcks sessionen av ett avslag på något: läs svaret, rätta och skicka in igen enligt ovan.
 
 ## Bevis
-- BESLUT.md: en rad per del med commit, prov, bygge och inskicks-id.
-- Prov: `node tools/bot.mjs` (54 hål), tools/prov-*.mjs (alla gröna 2026-12-20), `node tools/shot.mjs en`,
-  `node tools/offline.mjs hang`, `cd server && node test.mjs`.
+- BESLUT.md: en rad per del med commit, prov, bygge och inskicks-id (senaste: 2026-12-21 17:45).
+- Läget: `node app/tools/asc-app.mjs koll` (1.3 READY_FOR_SALE), `node app/tools/asc-iap.mjs lista` (lykta APPROVED).
+- Prov: `node tools/bot.mjs` (54 hål), tools/prov-*.mjs, `node tools/shot.mjs en`, `node tools/offline.mjs hang`,
+  `cd server && node test.mjs`.
 
 ## Öppna frågor
-- Inga till Carl. Vid varje öppen fråga togs det rekommenderade valet, och raderna står i BESLUT.md.
+- Inga till Carl.
