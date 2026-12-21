@@ -10,6 +10,8 @@
 - **Servern** putteringpines.8bitcat.io är driftsatt med allt. `cd server && node test.mjs` → SERVERTEST GODKÄNT.
 - **Apprapporten:** 33 av 34 klara. p6 (Lyktbollarna) står som väntande tills 1.3 är godkänd.
 - Inget pågår: ingen vakt, inget bakgrundsskal, inget i byggkön eller på grafikkortet.
+- Appvakten 11:21 trodde att 1.3 inte var inskickad. Den var redan inskickad 11:17 (kontrollerat med
+  `asc-app.mjs inskick`), så inget gjordes.
 
 ## Väntar på
 - **Bara Apple:** granskningen av 1.3 och köpet. Tornet väcker sessionen när läget ändras.
