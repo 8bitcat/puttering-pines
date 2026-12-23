@@ -27,7 +27,7 @@ export function winterize(canvas) {
       if (s > 0.001) hue = mx === r ? ((g - b) / s) % 6 : mx === g ? (b - r) / s + 2 : (r - g) / s + 4;
       hue = (hue * 60 + 360) % 360;
       if (s < 0.06) out = null;                                            // grått (sten, räcken i skugga): orört
-      else if (hue >= 65 && hue < 175) out = l > 0.28 ? pick(SNOW, (l - 0.28) / 0.42) : pick(FROST, l / 0.28);   // gräs → snö, mörk skog → frostgran
+      else if (hue >= 65 && hue < 175) out = l > 0.28 ? pick(SNOW, (l - 0.24) / 0.3) : pick(FROST, l / 0.28);   // gräs → snö, mörk skog → frostgran
       else if (hue >= 30 && hue < 65 && l > 0.45 && s < 0.5) out = pick(ICE, (l - 0.45) / 0.4);                   // sand → is
       else out = null;                                                     // trä, vatten, blommor: orört
       memo.set(key, out || 0);

@@ -23,8 +23,8 @@ const DAG = '2026-12-14';
 const RA = process.argv.includes('--ra');
 // rubriken över bild N (samma ordning som bild() nedan)
 const RUBRIK = {
-  en: ['Cozy mini golf in the forest', 'Drag, aim and putt', '27 handmade holes', 'A new hole every day', 'Three stars under par', 'Help the moss folk fix the park', 'Climb the weekly cup'],
-  sv: ['Mysig minigolf i skogen', 'Dra, sikta och slå', '27 handgjorda hål', 'Ett nytt hål varje dag', 'Tre stjärnor under par', 'Hjälp mossfolket laga parken', 'Klättra i veckoturneringen'],
+  en: ['Cozy mini golf in the forest', 'Drag, aim and putt', '54 handmade holes', 'A new hole every day', 'Three stars under par', 'Help the moss folk fix the park', 'Climb the weekly cup'],
+  sv: ['Mysig minigolf i skogen', 'Dra, sikta och slå', '54 handgjorda hål', 'Ett nytt hål varje dag', 'Tre stjärnor under par', 'Hjälp mossfolket laga parken', 'Klättra i veckoturneringen'],
 };
 // rubrikrad i spelets eget typsnitt + skärmbilden förminskad under, i en ram (allt ritas i spelets sida)
 async function medRubrik(pg, png, rubrik, W, H) {

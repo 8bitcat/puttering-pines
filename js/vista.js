@@ -297,6 +297,8 @@ export function drawHomeScene(c, t, o) {
   if (!homeCache || homeCache.key !== key) { const L = homeLayout(o); homeCache = { key, L, sky: buildSky(L), land: buildLand(L) }; }
   const { L, sky, land } = homeCache;
   c.drawImage(sky, 0, 0);
+  // under panelen fortsätter marken: gräset mörknar i två plan ner mot skärmens kant
+  rect(c, 0, L.py + 8, L.W, o.H, '#4c8a40'); rect(c, 0, L.py + 70, L.W, o.H, '#3a7038'); rect(c, 0, L.py + 150, L.W, o.H, '#2c5832');
   // stjärnor som tindrar
   for (let i = 0; i < 34; i++) {
     const h = hash2(i, 3, 5), sx = h % L.W, sy = (h >>> 8) % Math.max(10, Math.floor(L.H0 * 0.45));
