@@ -1,60 +1,62 @@
-// Ritar en bana i Cafe Tycoons stil: allt fast (skogsbotten, gräset, räckena, murarna, vattnet, bron, sanden, träden
-// och sakerna runt banan) bakas en gång per hål till en egen canvas; det rörliga (glitter på vattnet, backarnas pilar,
-// svamparna, snurrstockarna, rullstenarna, flaggan, lyktornas sken, fjärilarna) ritas varje bildruta.
-// Allt i 1:1 pixlar, banans koordinater = px. Ljuset kommer uppifrån vänster: ljusa övre kanter, mörkare framsidor,
-// skuggor nere till höger. Fysiken (golf.js) berörs inte: räckena ritas utanför banan, ytorna exakt på rutorna.
-import { PAL, rect, hash2, SPR, draw, glow, dither } from './gfx.js';
+// Ritar en bana: allt fast (skogsbotten, gräset, räckena, murarna, vattnet, bron, sanden, träden och sakerna runt
+// banan) bakas en gång per hål till en egen canvas; det rörliga (glitter på vattnet, backarnas pilar, svamparna,
+// snurrstockarna, rullstenarna, flaggan, lyktornas sken, fjärilarna) ritas varje bildruta.
+// Omritat 2026-12-23: platta toner i kluster i stället för raster och pixelbrus, rundade stränder med skum och
+// strandstenar, krattad sand, lugnare klippta ränder, och skogen mörknar i steg bort från banan så att spelytan syns först.
+// Allt i 1:1 pixlar, banans koordinater = px. Ljuset kommer uppifrån vänster. Fysiken (golf.js) berörs inte: räckena
+// ritas utanför banan, ytorna exakt på rutorna.
+import { PAL, rect, hash2, SPR, draw, glow } from './gfx.js';
 import { TILE, spinAngle, slidePos, stepDir } from './golf.js';
 import * as N from './natur.js';
 
-const { hexc, mulc, mixc, tones, q, bay, rnd, vnoise, place, shadowEll } = N;
+const { hexc, mulc, mixc, tones, q, rnd, vnoise, place, shadowEll } = N;
 const PLAY = (ch) => ch != null && !'#RL'.includes(ch) && !'ABCD'.includes(ch);
 const SLOPES = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], v: [0, 1] };
 const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const RW = 7;   // träräckets bredd (px utanför banan)
 
 // ---------- material ----------
-const RAIL = tones(['#2e170a', '#5a3219', '#7c4824', '#a8662f', '#bf7a3d', '#e3a865', '#8f5528']);
-const POST = tones(['#2e170a', '#6b3d1c', '#8a5226', '#cf9a5c', '#e8bb80', '#a8703c']);
-const STONE = tones(['#2a2925', '#46443d', '#625f56', '#807d71', '#a29f90', '#c6c2b0']);
+const RAIL = tones(['#331a14', '#5e3420', '#84502c', '#b87238', '#cc8848', '#f0bc74', '#9c5e32']);
+const POST = tones(['#331a14', '#74441f', '#965c2c', '#dca868', '#f6d090', '#b47c44']);
+const STONE = tones(['#2c2830', '#4a464c', '#6a665e', '#8a8678', '#aeaa96', '#d6d0b6']);
 const LOG = tones(['#24140a', '#3e2412', '#56331b', '#6f4425', '#8c5a32', '#ab7445']);
 const GRAIN = N.TONES.grain;
 const MOSS = N.TONES.moss;
-const SAND = tones(['#fbefc4', '#efd99c', '#dcc17d', '#c4a262', '#9c7c45']);
-const WAT = tones(['#d4f1ee', '#9ad6dc', '#6bbad0', '#4c9cbc', '#3a80a6', '#2c6890', '#23527a']);
+const SAND = tones(['#fdf2c6', '#f4dfa0', '#e4c880', '#c8a464', '#9e7848']);
+const WAT = tones(['#e6faf2', '#a4e4e0', '#68c4d0', '#46a4c0', '#3486ac', '#2a6a94', '#24507a']);
 const BANK = tones(['#6b4a2c', '#4a3220']);
-const BRIDGE = tones(['#3a2010', '#6e4222', '#9a6236', '#b97f48', '#d9a066', '#f0c48a']);
+const BRIDGE = tones(['#3c2016', '#744626', '#a2683a', '#c4884c', '#e2ac6c', '#f8d296']);
 const GRAVEL = tones(['#5e5442', '#7d705a', '#9a8c72', '#b8aa8e', '#d4c9ae']);
 const TH = {
   meadow: {
-    grass: tones(['#2c5524', '#3c722e', '#4a8636', '#58983f', '#6aab49', '#82c05c', '#a6d97c']),
-    floor: tones(['#1c2a1a', '#243620', '#2d4427', '#38532f', '#4a683a']), needle: tones(['#4a3a22', '#66512f']),
-    rough: tones(['#355c28', '#457433', '#588c3f', '#6fa64e']), stripe: 'h', dapple: 1, flowers: 0.55, sp: 8,
+    grass: tones(['#2e5e30', '#3e7a36', '#52963e', '#62aa46', '#74ba4c', '#98d05e', '#c8e886']),
+    floor: tones(['#1c3226', '#223c2a', '#2b4a2e', '#365a32', '#4a7038']), needle: tones(['#4a3a22', '#66512f']),
+    rough: tones(['#2f5e2e', '#437a34', '#5e9a3e', '#8cc04e']), stripe: 'h', dapple: 1, flowers: 0.55, sp: 8,
   },
   brook: {
-    grass: tones(['#285226', '#366f31', '#438339', '#519545', '#62a853', '#7cbd66', '#a2d68a']),
-    floor: tones(['#192a20', '#203628', '#284430', '#33533a', '#436848']), needle: tones(['#3e3a24', '#55502f']),
-    rough: tones(['#2f5a2c', '#3e7037', '#518a45', '#68a456']), stripe: 'd', dapple: 0.8, flowers: 0.3, sp: 8,
+    grass: tones(['#2a5a36', '#38743c', '#489044', '#56a44c', '#66b454', '#8cca66', '#bce48c']),
+    floor: tones(['#18302c', '#1e3a32', '#274a38', '#31593c', '#457042']), needle: tones(['#3e3a24', '#55502f']),
+    rough: tones(['#2b5a34', '#3c763a', '#549444', '#80b850']), stripe: 'd', dapple: 0.8, flowers: 0.3, sp: 8,
   },
   ruins: {
-    grass: tones(['#3a5226', '#4a6a2e', '#5a7e36', '#6a913e', '#7ca44a', '#94b85e', '#b6d17e']),
-    floor: tones(['#2a2a22', '#36352b', '#434134', '#52503f', '#66634e']), needle: tones(['#4a4632', '#5e583e']),
-    rough: tones(['#3e5a2a', '#4e6e34', '#628640', '#7a9e50']), stripe: 'h', dapple: 0.6, flowers: 0.35, sp: 9,
+    grass: tones(['#40582c', '#546e32', '#6a863a', '#7c9a42', '#90ac4c', '#b0c85e', '#d4e082']),
+    floor: tones(['#2c3026', '#363a2a', '#42482e', '#525a34', '#6a7040']), needle: tones(['#4a4632', '#5e583e']),
+    rough: tones(['#40602e', '#567a36', '#749440', '#a0b650']), stripe: 'h', dapple: 0.6, flowers: 0.35, sp: 9,
   },
   marsh: {
-    grass: tones(['#2a4a34', '#365e40', '#42704a', '#4f8254', '#5e9460', '#76aa74', '#9cc694']),
-    floor: tones(['#16241f', '#1c2e28', '#243a32', '#2e483e', '#3e5a4c']), needle: tones(['#3a4a34', '#4a5c40']),
-    rough: tones(['#2c4e3a', '#3a6246', '#4c7a54', '#64946a']), stripe: null, dapple: 0.5, flowers: 0.22, sp: 9,
+    grass: tones(['#28504a', '#346450', '#427a58', '#4e8e5e', '#5ea064', '#84ba74', '#b0d692']),
+    floor: tones(['#162a30', '#1c343a', '#244442', '#2e544a', '#426c54']), needle: tones(['#3a4a34', '#4a5c40']),
+    rough: tones(['#28544a', '#3a6e50', '#54885a', '#7eac68']), stripe: null, dapple: 0.5, flowers: 0.22, sp: 9,
   },
   peak: {
-    grass: tones(['#2e5030', '#3c6638', '#4a7a42', '#5a8e4c', '#6ca25a', '#86ba70', '#acd696']),
-    floor: tones(['#1e2624', '#28322e', '#333f3a', '#414e46', '#56625a']), needle: tones(['#44503e', '#58644e']),
-    rough: tones(['#36563a', '#466c46', '#5a8456', '#729e68']), stripe: 'd', dapple: 0.9, flowers: 0.45, sp: 10,
+    grass: tones(['#2c5a40', '#3a7048', '#4a8850', '#5a9c58', '#6cae60', '#92c676', '#c0e09a']),
+    floor: tones(['#1e2e36', '#28383e', '#344846', '#425a4e', '#587058']), needle: tones(['#44503e', '#58644e']),
+    rough: tones(['#2e5c44', '#427650', '#5c9258', '#8ab46a']), stripe: 'd', dapple: 0.9, flowers: 0.45, sp: 10,
   },
   mine: {
-    grass: tones(['#25452b', '#305835', '#3c6a3e', '#4a7d48', '#5a9054', '#70a666', '#90c180']),
-    floor: tones(['#1a1815', '#24211d', '#2e2a25', '#3a352e', '#4a443a']), needle: tones(['#3a3026', '#4e4436']),
-    rough: tones(['#2a3f28', '#344c30', '#40593a', '#4f6a46']), stripe: null, dapple: 0.35, flowers: 0.04, sp: 10,
+    grass: tones(['#28503a', '#346640', '#427c48', '#508e4e', '#62a056', '#86ba68', '#b4d68c']),
+    floor: tones(['#201c22', '#2a2428', '#362e2e', '#443a34', '#5a4c3e']), needle: tones(['#3a3026', '#4e4436']),
+    rough: tones(['#2c4a34', '#3c5e3a', '#4e7442', '#70924e']), stripe: null, dapple: 0.35, flowers: 0.04, sp: 10,
   },
 };
 function areaOf(C) {
@@ -165,7 +167,7 @@ export function bake(C, z = 1, need = null) {
     }
     // runda av sandens och vattnets yttre hörn mot gräset
     if (ch === 's' || ch === 'w') {
-      const r = (ch === 's' ? 3 : 2) * z, grassy = (c) => PLAY(c) && c !== 's' && c !== 'w' && c !== '=';
+      const r = (ch === 's' ? 4 : 3) * z, grassy = (c) => PLAY(c) && c !== 's' && c !== 'w' && c !== '=';
       for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
         const sx = cx ? 1 : -1, sy = cy ? 1 : -1;
         if (!grassy(at(tx + sx, ty)) || !grassy(at(tx, ty + sy)) || at(tx + sx, ty + sy) === ch) continue;
@@ -211,35 +213,44 @@ export function bake(C, z = 1, need = null) {
   const F = th.floor, ND = th.needle, nA = N.field(W, H, 17 * z, 11), nB = N.field(W, H, 5 * z, 12), nC = N.field(W, H, 23 * z, 13);
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
     const i = Y * W + X; if (K[i] !== 0) continue;
-    let L = 1.55 + (nA[i] - 0.5) * 2.1 + (nB[i] - 0.5) * 0.9;
-    const dp = nC[i]; if (dp > 0.6) L += (dp - 0.6) * th.dapple * 7;
-    let c = F[q(L, X, Y, 5)];
-    const h = hash2(X, Y, 9);
-    if (mine) { if (h % 19 === 0) c = F[4]; else if (hash2(X - 1, Y - 1, 9) % 19 === 0) c = F[0]; else if (h % 41 === 1) c = ND[1]; }
-    else if (h % 27 === 0 || hash2(X - 1, Y + 1, 9) % 27 === 0) c = ND[(h >> 8) & 1];
-    d[i] = c;
+    const v = nA[i] * 0.7 + nB[i] * 0.3;
+    d[i] = F[nC[i] > 0.66 && v > 0.4 ? (nC[i] > 0.78 && v > 0.5 ? 3 : 2) : v > 0.6 ? 2 : v > 0.36 ? 1 : 0];
+  }
+  // små kluster på marken: tuvor, barr och löv (gruvan: småsten)
+  for (let Y = 3; Y < H - 3; Y += 9) for (let X = 3; X < W - 4; X += 9) {
+    const h = hash2(X, Y, 9), x = X + (h % 7), y = Y + ((h >>> 4) % 6), i = y * W + x; if (K[i] !== 0 || K[i + 2] !== 0 || h % 5 > 2) continue;
+    if (mine) { d[i] = F[4]; d[i + 1] = F[3]; d[i + W] = F[2]; d[i + W + 1] = F[0]; }
+    else if (h % 5 === 0) { d[i] = ND[1]; d[i + 1] = ND[1]; d[i + W + 1] = ND[0]; d[i + W + 2] = ND[0]; }
+    else { d[i - W] = F[4]; d[i] = F[3]; d[i + 1] = F[3]; d[i + 2 - W] = F[4]; d[i + 2] = F[3]; d[i + 1 + W] = F[0]; }
   }
   // ---- 2. ruggen: högt gräs i en remsa utanför räcket
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
     const i = Y * W + X; if (K[i] !== 0) continue;
     const dd = dDry[i]; if (dd <= RWZ || dd > RWZ + 15 * z) continue;
-    const fw = (5 + vnoise(X, Y, 9 * z, 14) * 8) * z, t = 1 - (dd - RWZ) / fw;
-    if (t <= 0 || bay(X, Y) * 0.7 + rnd(X, Y, 15) * 0.3 > t + 0.1) continue;
-    const b = hash2(X, Y >> z, 16) % 6;
-    d[i] = th.rough[b === 0 ? 3 : b === 1 ? 0 : b < 4 ? 2 : 1];
+    const fw = (5 + vnoise(X, Y, 11 * z, 14) * 8) * z, bl = hash2(X >> 1, 0, 16) % 4;   // strån två pixlar breda ger kanten
+    const t = dd - RWZ + bl * 0.9; if (t > fw) continue;
+    d[i] = th.rough[t > fw - 1.6 ? 0 : t > fw * 0.55 ? 1 : 2];
+  }
+  // stråtoppar i ruggen: små ljusa v
+  for (let Y = 3; Y < H - 3; Y += 5) for (let X = 3; X < W - 4; X += 5) {
+    const h = hash2(X, Y, 17), x = X + (h % 4), y = Y + ((h >>> 4) % 4), i = y * W + x;
+    if (h % 3 === 0 || d[i] !== th.rough[2] || d[i + 2] !== th.rough[2]) continue;
+    d[i - W] = th.rough[3]; d[i] = th.rough[3]; d[i + 1] = th.rough[1]; d[i + 2] = th.rough[3];
   }
 
   // ---- 3. banans ytor
   const G = th.grass, cup = C.cup;
   const grassL = (X, Y) => {
     const cx = X - MX, cy = Y - MY;
-    let L = th.stripe === 'h' ? (Math.floor(cy / (16 * z)) & 1 ? 2.6 : 3.4) : th.stripe === 'd' ? (Math.floor((cx + cy) / (12 * z)) & 1 ? 2.6 : 3.4) : 2.9;
-    L += (vnoise(X, Y, 9 * z, 21) - 0.5) * (th.stripe ? 0.8 : 1.9) + (rnd(X, Y, 22) - 0.5) * 0.5;
-    if (chAt(X, Y) === 'k') L -= 0.9 + (hash2(X, Y, 78) % 4 === 0 ? 0.7 : 0);   // vassen: mörkare, tätare
-    if (z === 1) { if (hash2(X, Y, 23) % 13 === 0) L += 1.5; else if (hash2(X, Y - 1, 23) % 13 === 0) L -= 1.1; }
-    else if (hash2(X, Y, 23) % 15 === 0) L += 1.5;          // grässtrå: ljus topp, mellanton, skugga under
-    else if (hash2(X, Y - 1, 23) % 15 === 0) L += 0.7;
-    else if (hash2(X, Y - 2, 23) % 15 === 0) L -= 1.1;
+    const eg = hash2((cx - cy) >> 1, 0, 25) % 4 === 0 ? z : 0;   // enstaka strån sticker över randens kant
+    let L = th.stripe === 'h' ? (Math.floor((cy + eg) / (16 * z)) & 1 ? 2.8 : 3.6) : th.stripe === 'd' ? (Math.floor((cx + cy + eg) / (14 * z)) & 1 ? 2.8 : 3.6) : vnoise(X, Y, 15 * z, 21) > 0.52 ? 3.4 : 2.8;
+    if (chAt(X, Y) === 'k') L -= 1;   // vassen: mörkare
+    // grästuvor: glesa kluster (ljus topp, skugga under) i ett ryckigt rutnät
+    const gs = 9 * z, gx = Math.floor(cx / gs), gy = Math.floor(cy / gs), h = hash2(gx, gy, 23);
+    if (h % 5 < 2) {
+      const lx = cx - gx * gs - 1 - ((h >>> 4) % (gs - 5)), ly = cy - gy * gs - 1 - ((h >>> 9) % (gs - 4));
+      if (ly === 0 && (lx === 0 || lx === 2)) L += 1.4; else if (ly === 1 && lx >= 0 && lx <= 2) L += lx === 1 ? -0.8 : 1; else if (ly === 2 && lx >= 0 && lx <= 2) L -= 0.9;
+    }
     return L;
   };
   // banans pixelyta (+ marginal), klämd innanför bilden
@@ -254,20 +265,19 @@ export function bake(C, z = 1, need = null) {
       if (k === 7) {
         const [tx, ty] = tileOf(X, Y), me = at(tx, ty), sl = SLOPES[me], rg = slopeReg.get(tx + ',' + ty);
         const along = sl[0] ? (X - MX) * sl[0] : (Y - MY) * sl[1], across = sl[0] ? Math.abs(Y - MY - rg.my * z + 0.5) : Math.abs(X - MX - rg.mx * z + 0.5);
-        L = 2.9 + (sl[0] < 0 || sl[1] < 0 ? 0.45 : -0.45) + (Math.floor((along + across * 0.9) / (4 * z)) & 1 ? 0.8 : -0.4);
-        L += (vnoise(X, Y, 9 * z, 21) - 0.5) * 0.6 + (rnd(X, Y, 22) - 0.5) * 0.4;
-        if (chAt(X - sl[0], Y - sl[1]) !== me) L += 1.5; else if (chAt(X + sl[0], Y + sl[1]) !== me) L -= 1.5;
+        L = 3 + (sl[0] < 0 || sl[1] < 0 ? 0.3 : -0.3) + (Math.floor((along + across * 0.9) / (4 * z)) & 1 ? 0.7 : -0.4);
+                if (chAt(X - sl[0], Y - sl[1]) !== me) L += 1.5; else if (chAt(X + sl[0], Y + sl[1]) !== me) L -= 1.5;
         else if (z > 1 && chAt(X - 2 * sl[0], Y - 2 * sl[1]) !== me) L += 0.7; else if (z > 1 && chAt(X + 2 * sl[0], Y + 2 * sl[1]) !== me) L -= 0.6;
       } else L = grassL(X, Y);
       // hålets green: finklippt rutmönster
       const dc = Math.hypot((X - MX + 0.5) / z - cup.x, (Y - MY + 0.5) / z - cup.y);
-      if (dc < 12 && (dc < 9.5 || bay(X, Y) > (dc - 9.5) / 2.5)) L = (((X >> 1) + (Y >> 1)) & 1 ? 4.15 : 3.55) + (rnd(X, Y, 24) - 0.5) * 0.4;
+      if (dc < 11.5) L = dc > 9 ? 4 : 5;
       if (K[i - 1] === 2 || K[i + 1] === 2 || K[i - W] === 2 || K[i + W] === 2) L -= 1.4;
       else if (z > 1 && (K[i - 2] === 2 || K[i + 2] === 2 || K[i - 2 * W] === 2 || K[i + 2 * W] === 2)) L -= 0.6;
       d[i] = G[q(L, X, Y, 7)];
     } else if (k === 2) {
       const cx = X - MX, cy = Y - MY, per = 4 * z, wv = Math.round(Math.sin((cx * 0.33) / z + Math.floor(cy / per) * 1.9) * 1.1 * z), r = (((cy + wv) % per) + per) % per;
-      let L = 1.5 + (z === 1 ? (r === 0 ? 1.25 : r === 1 ? -0.75 : 0) : [1.25, 0.55, -0.75, -0.3, 0, 0, 0, 0][r]) + (rnd(X, Y, 31) - 0.5) * 0.8;
+      let L = 1 + (z === 1 ? (r === 0 ? 1 : r === 1 ? -1 : 0) : [1, 1, -1, 0, 0, 0, 0, 0][r]) ;
       if (z === 1) {
         if (K[i - W] !== 2) L = 3.8; else if (K[i - 2 * W] !== 2) L = 3.0; else if (K[i + W] !== 2) L = 0.1;
         else { if (K[i - 1] !== 2) L += 0.9; if (K[i + 1] !== 2) L -= 0.7; }
@@ -285,16 +295,23 @@ export function bake(C, z = 1, need = null) {
       if (land(i - W) || (z > 1 && land(i - 2 * W))) { d[i] = BANK[0]; continue; }
       if (land(i - 2 * z * W) || (z > 1 && land(i - 3 * W))) { d[i] = BANK[1]; continue; }
       const dd = dLand[i];
-      let L = 1.2 + Math.min(4.6, ((dd - z) * 0.6) / z);
-      if (land(i - (2 * z + 1) * W)) L = 5.6; else if (z > 1 && land(i - 6 * W)) L = 4.9; else if (land(i + W)) L = 0.2; else if (z > 1 && land(i + 2 * W)) L = 0.7; else if (dd <= 1.01) L = 0.9;
-      if (dd > 2.5 * z && hash2(X >> (z + 1), Y, 33) % 11 === 0) L -= 1.3;
+      const wob = Math.sin((X - MX) / (5 * z) + Math.sin((Y - MY) / (7 * z)) * 1.6) * 0.9 * z, e = dd + wob;
+      let L = e < 3 * z ? 2 : e < 6.5 * z ? 3 : e < 12 * z ? 4 : 5;                 // djupet i plana band med böljande kant
+      if (land(i - (2 * z + 1) * W) || (z > 1 && land(i - 6 * W))) L = 6;                 // bankens skugga
+      else if (dd <= 1.2 * z) L = (hash2((X + Y) >> z, 3, 34) % 4) ? 0 : 1;               // skum mot land, bruten linje
+      else {   // små vågkrön
+        const ws = 14 * z, vx = Math.floor((X - MX) / ws), vy = Math.floor((Y - MY) / (7 * z)), wh = hash2(vx, vy, 33);
+        const wx = X - MX - vx * ws - (wh % (6 * z)), wy = Y - MY - vy * 7 * z - z * 2, wl = 5 * z;
+        if (wh % 3 && wx >= 0 && wx < wl && wy === (wx < z || wx >= wl - z ? 1 : 0)) L -= 1.4; else if (wh % 3 && wx >= z && wx < wl - z && wy === 1) L += 1;
+      }
       d[i] = WAT[q(L, X, Y, 7)];
     } else if (k === 4) {
       const [tx, ty] = tileOf(X, Y), rg = bridgeReg.get(tx + ',' + ty), cx = X - MX, cy = Y - MY;
       const a = rg.vert ? cy - rg.y0 * TP : cx - rg.x0 * TP, b = rg.vert ? cx - rg.x0 * TP : cy - rg.y0 * TP;
       const span = rg.vert ? (rg.x1 - rg.x0 + 1) * TP : (rg.y1 - rg.y0 + 1) * TP;
       const pw = 4 * z, pk = Math.floor(a / pw), r = a % pw;
-      let L = 3.0 + (rnd(pk, 0, 41) - 0.5) * 0.9 + (hash2(pk, b >> (z + 1), 42) % 5 === 0 ? -0.6 : 0) + (rnd(X, Y, 43) - 0.5) * 0.4;
+      let L = 3 + (hash2(pk, 0, 41) % 3 === 0 ? -0.6 : 0);
+      if (z === 1 ? r === 2 && (b + pk * 5) % 11 < 4 : r === 5 && (b + pk * 7) % 19 < 8) L -= 0.8;   // ådring
       if (r === pw - 1) L = 0.7; else if (r === 0) L += 0.9;
       else if (z > 1 && r === 4 && hash2(pk, Math.floor(b / 6), 44) % 3 === 0) L -= 0.7;   // ådring i plankan
       if (b === 0 || b === span - 1) L = 0.6; else if (b === 1) L = 4.6; else if (b === span - 2) L = 2.0;
@@ -341,9 +358,9 @@ export function bake(C, z = 1, need = null) {
         if (x < 0 || y < 0 || x >= W || y >= H) continue;
         const i = y * W + x, t = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
         if (t > r || K[i] !== 0 || dDry[i] <= RWZ || blocked[i] === 2) continue;
-        if (t > r - 1.3 && bay(x, y) < 0.4) continue;
-        let L = 2.1 + (rnd(x, y, 91) - 0.5) * 1.6 - (t > r - 1.6 ? 1.1 : 0);
-        if (hash2(x, y, 92) % 9 === 0) L += 1.4; else if (hash2(x - 1, y - 1, 92) % 9 === 0) L -= 1.2;
+        if (t > r - 1 && hash2(x >> 1, y >> 1, 90) % 3 === 0) continue;
+        let L = t > r - 1.6 ? (y + 0.5 > cy ? 1 : 2) : 3;
+        const gh = hash2(x >> 1, y >> 1, 92) % 13; if (gh === 0) L = (x & 1) + (y & 1) === 0 ? 4 : (x & 1) + (y & 1) === 2 ? 1 : 2; else if (gh < 3) L -= 1;   // småsten 2×2 med ljus och skugga
         d[i] = GRAVEL[q(L, x, y, 5)]; blocked[i] = 2;
       }
     }
@@ -377,8 +394,7 @@ export function bake(C, z = 1, need = null) {
       const sk = bd > 4 ? 1 : 0, off = sk * 7 + (hash2(X >> 5, sk + (Y >> 4) * 2, 57) % 4);
       if ((X + off) % 14 === 0) return STONE[1];
       let sh = sk ? (bd === 7 ? 4 : 3) : bd === 3 ? 3 : 2;
-      if (hash2(X, Y, 58) % 9 === 0) sh--;
-      return STONE[sh];
+            return STONE[sh];
     }
     if (top || lf || rt) return STONE[0];
     const sx = 6 * z, sy = 5 * z, gx = X / sx, gy = Y / sy, ix = Math.floor(gx), iy = Math.floor(gy);
@@ -389,9 +405,9 @@ export function bake(C, z = 1, need = null) {
       if (dd < f1) { f2 = f1; f1 = dd; cid = hash2(ix + ox, iy + oy, 53); cpx = px; cpy = py; } else if (dd < f2) f2 = dd;
     }
     if (f2 - f1 < 1.0) return STONE[1];
-    if (vnoise(X, Y, 7 * z, 55) > (mine ? 0.72 : 0.64)) return MOSS[q(1 + (rnd(X, Y, 56) - 0.5), X, Y, 3)];
-    let L = 2.4 + ((cid & 7) / 7 - 0.5) * 1.2 - ((X + 0.5 - cpx) * 0.22 + (Y + 0.5 - cpy) * 0.3) / z + (rnd(X, Y, 54) - 0.5) * 0.5;
-    if (z > 1 && f2 - f1 < 2.0) L += (X + 0.5 - cpx) + (Y + 0.5 - cpy) < 0 ? 0.6 : -0.6;   // stenens kant: ljus uppe till vänster
+    if (vnoise(X, Y, 7 * z, 55) > (mine ? 0.72 : 0.64)) return MOSS[vnoise(X, Y, 7 * z, 55) > 0.82 ? 2 : 1];
+    let L = 2 + ((cid % 3) - 1) * 0.7;
+    if (f2 - f1 < 1 + 1.1 * z) L += (X + 0.5 - cpx) + (Y + 0.5 - cpy) < 0 ? 1 : -1;   // stenens kant: ljus uppe till vänster
     return STONE[2 + q(L - 1, X, Y, 4)];
   }
   function logVert(tx, ty) {
@@ -423,7 +439,7 @@ export function bake(C, z = 1, need = null) {
     const ac = dr[0] ? ly : lx, per = 4 * z, r = al % per;
     // längs trappan: stegets framkant (ljus), steget, och sättningen upp till nästa steg (mörk)
     let L = r < z ? 4.7 : r >= per - z ? -0.2 : r >= per - 2 * z && z > 1 ? 1.0 : 3.0;
-    L += (rnd(X, Y, 121) - 0.5) * 0.7 + (hash2(Math.floor((ac + Math.floor(al / per) * 3) / (5 * z)), Math.floor(al / per), 122) % 4 === 0 ? -0.5 : 0);
+    L += (hash2(Math.floor((ac + Math.floor(al / per) * 3) / (5 * z)), Math.floor(al / per), 122) % 4 === 0 ? -0.5 : 0);
     if ((ac + Math.floor(al / per) * 3 * z) % (6 * z) === 0 && r >= z && r < per - z) L -= 1.1;   // fogar mellan stenarna
     let c = STONE[Math.max(0, Math.min(5, Math.round(L + 1)))];
     if (r >= z && r < per - z && vnoise(X, Y, 3 * z, 123) > 0.78) c = MOSS[1 + (hash2(X, Y, 124) & 1)];
@@ -448,7 +464,9 @@ export function bake(C, z = 1, need = null) {
     else if (!horiz && (!RB[i + 2] || (z > 1 && !RB[i + 3]))) c = RAIL[2];
     else {
       topFace = true;
-      const st = hash2(Math.floor((along + (horiz ? Y * 3 : X * 3) % 7) / 6), horiz ? Y : X, 61) % 6;
+      // ådring: långa lugna streck, ett par per planka
+      const pl = Math.floor((along + 3 + seed) / (26 * z)), la = (along + 3 + seed) - pl * 26 * z, ac = horiz ? Y : X, gh = hash2(pl, ac % (RWZ * 3), 61);
+      const st = la > (gh >>> 3) % (10 * z) + 2 * z && la < (gh >>> 3) % (10 * z) + (8 + (gh % 7)) * z ? gh % 4 : 9;
       c = st === 0 ? RAIL[6] : st === 1 ? RAIL[4] : RAIL[3];
     }
     const m = (along + 3 + seed) % (26 * z);
@@ -498,21 +516,23 @@ export function bake(C, z = 1, need = null) {
   for (let Y = y0c - RWZ; Y < y1c + RWZ + 2 * z + 1; Y++) for (let X = x0c - RWZ; X < x1c + RWZ + 2 * z + 1; X++) {
     const i = Y * W + X; if (RZ(i)) continue;
     if (SH1.some((o) => RZ(i - o))) d[i] = mulc(d[i], 0.66);
-    else if (SH2.some((o) => RZ(i - o))) d[i] = mulc(d[i], bay(X, Y) < 0.5 ? 0.78 : 0.88);
+    else if (SH2.some((o) => RZ(i - o))) d[i] = mulc(d[i], 0.84);
   }
 
   // ---- 8. det som står på banan: hålet, utslaget, stenar, granar, mynningar, svampskuggor, rullstenarnas spår
+  const SP = new Set();   // rullstenarnas nötta spår: en jämn jordton
   for (const s of C.slides) {
     const n = Math.ceil(Math.hypot(s.dx, s.dy) * z), R4 = 4 * z;
     for (let k = 0; k <= n; k++) {
       const cx = MX + (s.x + (s.dx * k) / Math.max(1, n)) * z, cy = MY + (s.y + (s.dy * k) / Math.max(1, n)) * z;
       for (let y = -R4; y <= R4; y++) for (let x = -R4; x <= R4; x++) {
         const X = Math.round(cx + x), Y = Math.round(cy + y), i = Y * W + X;
-        if (x * x + y * y > 18 * z * z || X < 0 || X >= W || !dry(K[i]) || (hash2(X, Y, 95) & 3) === 0) continue;
-        d[i] = mixc(d[i], hexc('#6b5a3a'), 0.18);
+        if (x * x + y * y > 18 * z * z || X < 0 || X >= W || !dry(K[i]) ) continue;
+        SP.add(i);
       }
     }
   }
+  for (const i of SP) d[i] = mixc(d[i], hexc('#a07a48'), SP.has(i - z * W) && SP.has(i + z * W) ? 0.5 : 0.28);
   const putB = (X, Y, c) => { if (X >= 0 && Y >= 0 && X < W && Y < H) d[Y * W + X] = c; };
   cupAndTee();
   function cupAndTee() {
@@ -796,7 +816,7 @@ export function bake(C, z = 1, need = null) {
     // närmast banan en glänta: bara småsaker, så att räcket och ruggen syns
     if (inside && dDry[i] < RWZ + 13 && (kind === 'pine' || kind === 'oak' || kind === 'birch' || kind === 'autumn')) { if (rnd(X, Y, 77) < 0.6) continue; kind = 'bush'; }
     const far = inside ? Math.min(1, (dDry[i] - RWZ) / 60) : 1;
-    let sz = Math.max(0, Math.min(5, Math.floor(rnd(X, Y, 76) * 3.2 + dens * 2.4 + far * 1.6 - 0.6)));
+    let sz = Math.max(0, Math.min(5, Math.floor(rnd(X, Y, 76) * 2.8 + dens * 2.6 + far * 2.2 - 0.4)));
     for (let tries = 0; tries < 6 && kind; tries++) {
       const cap = kind === 'pine' ? 5 : kind === 'rock' || kind === 'bush' || kind === 'birch' || kind === 'oak' || kind === 'pillar' ? 2 : 0;
       const s = mk[kind](Math.min(sz, cap), h);
@@ -807,13 +827,22 @@ export function bake(C, z = 1, need = null) {
   // skuggor först (bara på marken), sedan allt bakifrån och fram
   for (const o of objs) if (o.sh) { const w = o.s.w, hh = o.s.h; shadowEll(B, o.x + 1 + hh * 0.12, o.y - 1, Math.max(3, w * 0.42 + hh * 0.08), Math.max(1.6, w * 0.16), 0.68); }
   objs.sort((a, b) => a.y - b.y || a.x - b.x);
-  for (const o of objs) place(B, o.s, o.x, o.y, o.flip);
+  const deep = th.floor[0], far = (dd) => (dd > 74 * z ? 0.42 : dd > 52 * z ? 0.3 : dd > 32 * z ? 0.16 : 0);
+  for (let i = 0; i < NP; i++) if (K[i] === 0) { const a = far(dDry[i] - RWZ); if (a) d[i] = mixc(d[i], deep, a); }
+  for (const o of objs) place(B, dim(o), o.x, o.y, o.flip);
+  function dim(o) {   // en tonad kopia per djupsteg, delas mellan alla likadana träd
+    const Y = Math.min(H - 1, Math.max(0, o.y)), X = Math.min(W - 1, Math.max(0, o.x)), a = K[Y * W + X] === 0 ? far(dDry[Y * W + X] - RWZ) : 0;
+    if (!a) return o.s;
+    const D = (o.s.dim ||= {}), k = area + a; if (D[k]) return D[k];
+    const n = new Uint32Array(o.s.d.length); for (let i = 0; i < n.length; i++) if (o.s.d[i]) n[i] = mixc(o.s.d[i], deep, a);
+    return (D[k] = { ...o.s, d: n });
+  }
   // lyktorna lyser upp marken
   for (const l of lanterns) {
     const lx = MX + l.x, ly = MY + l.y + 9, warm = hexc('#ffd27a');
     for (let y = -18; y <= 18; y++) for (let x = -18; x <= 18; x++) {
       const t = Math.hypot(x, y * 1.25) / 18; if (t >= 1) continue;
-      const X = lx + x, Y = ly + y, a = Math.floor((1 - t) * (1 - t) * 4 + bay(X, Y)) / 4 * 0.32;
+      const X = lx + x, Y = ly + y, a = t < 0.36 ? 0.3 : t < 0.66 ? 0.17 : 0.08;
       if (a > 0 && X >= 0 && Y >= 0 && X < W && Y < H) d[Y * W + X] = mixc(d[Y * W + X], warm, a);
     }
   }
@@ -859,12 +888,14 @@ function fogImg(r, z) {
   if (typeof document === 'undefined') return null;
   const R = Math.round(r * TILE * z), S2 = R * 2 + 1, cv = document.createElement('canvas'); cv.width = S2; cv.height = S2;
   const g = cv.getContext('2d');
+  // en molnbank av runda klungor: mjuk ytterkant, tät mitt och ljus ovansida, i tre plana toner
+  const P = []; for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + 0.3, k = 0.6 + (hash2(i, r, 5) % 5) * 0.04; P.push([Math.cos(a) * k * 0.92, Math.sin(a) * k * 0.62, 0.3 + (hash2(i, r, 6) % 4) * 0.03]); } P.push([0, 0, 0.62]);
+  const inn = (nx, ny, g2) => P.some(([px, py, pr]) => Math.hypot(nx - px, (ny - py) * 1.15) < pr - g2);
   for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
-    const nx = (x - R) / R, ny = (y - R) / (R * 0.8), d = nx * nx + ny * ny; if (d >= 1) continue;
-    const wob = 0.8 + 0.2 * Math.sin(x * 0.19 / z + y * 0.11 / z) + 0.1 * Math.sin(y * 0.33 / z);
-    const f = (1 - d) * wob;
-    if (!dither(Math.floor(x / z), Math.floor(y / z), Math.min(0.95, f * 1.15))) continue;
-    g.fillStyle = nx + ny < -0.4 ? '#eef3ea' : ny > 0.35 ? '#c6d4ca' : '#dce6dc'; g.fillRect(x, y, 1, 1);
+    const nx = (x - R) / R, ny = (y - R) / R;
+    if (!inn(nx, ny, 0)) continue;
+    const core = inn(nx, ny, 0.1), lit = core && !inn(nx, ny - 0.09, 0.1);
+    g.fillStyle = lit ? 'rgba(250,253,244,0.95)' : core ? 'rgba(222,234,226,0.86)' : 'rgba(206,222,216,0.45)'; g.fillRect(x, y, 1, 1);
   }
   FOGC.set(key, cv); return cv;
 }
@@ -874,7 +905,7 @@ export function drawWeather(c, C, ox, oy, z, t, b, W, H) {
     const im = fogImg(r, z); if (!im) return;
     const cx = (fx + 0.5) * TILE, cy = (fy + 0.5) * TILE, R = r * TILE, d = b ? Math.hypot(b.x - cx, b.y - cy) : 1e9;
     const near = Math.max(0, Math.min(1, (d - R * 0.3) / (R * 0.9)));
-    c.globalAlpha = 0.22 + 0.6 * near;
+    c.globalAlpha = 0.2 + 0.52 * near;
     c.drawImage(im, Math.round(ox + cx * z - im.width / 2 + Math.sin(t * 0.25 + i * 1.7) * 3 * z), Math.round(oy + cy * z - im.height / 2 + Math.cos(t * 0.2 + i) * 1.5 * z));
     c.globalAlpha = 1;
   });

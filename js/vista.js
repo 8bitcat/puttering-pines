@@ -1,9 +1,9 @@
-// Målningarna: startskärmens utsikt (kvällshimmel, berg, tre lager granskog, ängen med green, stuga, stig, lyktor,
-// eldflugor, banvakten och mossfolket), loggans snidade träskylt och parkkartans små vinjetter för varje del.
-// Stilen följer Cafe Tycoon: tre toners skuggning med ljus uppe till vänster (och kvällssolen till höger), mörkare
-// framsidor, mjuka skuggor, ditherade övergångar och en varm, sammanhållen palett. Det som står still ritas en gång
-// till en dold canvas (cache per skärmstorlek); bara det som rör sig ritas varje bildruta.
-import { PAL, rect, hash2, dither, drawBall, glow } from './gfx.js';
+// Målningarna: startskärmens utsikt (kvällshimmel, sol, två bergskedjor, skogssjö, granskog i djupet, ängen med green,
+// timmerstuga, stig, lyktor, eldflugor, banvakten och mossfolket), loggans snidade träskylt och parkkartans vinjetter.
+// Omritat 2026-12-23: plana toner och tydliga former i stället för raster. Granarna är samma som på banorna
+// (natur.js pineForm). Det som står still ritas en gång till en dold canvas (cache per skärmstorlek).
+import { PAL, rect, hash2, drawBall, glow } from './gfx.js';
+import { pineForm } from './natur.js';
 import { text, textW } from './font.js';
 import { drawMoss, drawRangerBig, drawWalker, mossSprite } from './folk.js';
 import { drawVillage } from './by.js';
@@ -15,23 +15,22 @@ const hx = (c) => parseInt(c.slice(1), 16);
 const hexOf = (n) => '#' + (n & 0xffffff).toString(16).padStart(6, '0');
 function mixHex(a, b, t) { const A = hx(a), B = hx(b); const ch = (s) => Math.round(((A >> s) & 255) + ((((B >> s) & 255) - ((A >> s) & 255)) * t)); return hexOf((ch(16) << 16) | (ch(8) << 8) | ch(0)); }
 
-// lodrät toning med Bayer-dithering mellan stoppen: [[0, '#…'], [0.4, '#…'], [1, '#…']]
-function vgrad(g, x0, y0, w, h, stops) {
-  for (let y = 0; y < h; y++) {
-    const p = h <= 1 ? 0 : y / (h - 1);
-    let i = 0;
-    while (i < stops.length - 2 && p > stops[i + 1][0]) i++;
-    const [p0, c0] = stops[i], [p1, c1] = stops[i + 1], f = Math.max(0, Math.min(1, (p - p0) / ((p1 - p0) || 1)));
-    if (f <= 0.03 || f >= 0.97) { g.fillStyle = f < 0.5 ? c0 : c1; g.fillRect(x0, y0 + y, w, 1); continue; }
-    g.fillStyle = c0; g.fillRect(x0, y0 + y, w, 1);
-    g.fillStyle = c1;
-    for (let x = 0; x < w; x++) if (dither(x0 + x, y0 + y, f)) g.fillRect(x0 + x, y0 + y, 1, 1);
+// lodrät toning i plana band; varje bandgräns bryts upp av några vågräta streck så att den inte blir en linjal
+function vgrad(g, x0, y0, w, h, stops, bh = 6) {
+  const n = Math.max(2, Math.min(Math.round(h / bh), 22)), at = (p) => { let i = 0; while (i < stops.length - 2 && p > stops[i + 1][0]) i++; const [p0, c0] = stops[i], [p1, c1] = stops[i + 1]; return mixHex(c0, c1, Math.max(0, Math.min(1, (p - p0) / ((p1 - p0) || 1)))); };
+  for (let b = 0; b < n; b++) {
+    const ya = Math.round((h * b) / n), yb = Math.round((h * (b + 1)) / n), col = at(b / (n - 1));
+    rect(g, x0, y0 + ya, w, yb - ya, col);
+    if (b && h > 20) for (let x = -(hash2(b, h, 3) % 20); x < w; x += 15 + (hash2(x, b, 4) % 22)) {
+      const l = 5 + (hash2(x, b, 6) % 12), a = Math.max(0, x), e = Math.min(w, x + l); if (e > a) rect(g, x0 + a, y0 + ya - 1, e - a, 1, col);
+    }
   }
 }
-// ditherad slöja (dimma, dis) över ett område: f(y) ger tätheten 0–1
+// slöja (dimma, dis) i plana steg: f(y) ger tätheten 0–1
 function veil(g, x0, y0, w, h, col, f) {
-  g.fillStyle = col;
-  for (let y = 0; y < h; y++) { const k = f(y / Math.max(1, h - 1)); if (k <= 0) continue; for (let x = 0; x < w; x++) if (dither(x0 + x, y0 + y, k)) g.fillRect(x0 + x, y0 + y, 1, 1); }
+  g.save();
+  for (let y = 0; y < h; y++) { const k = Math.round(f(y / Math.max(1, h - 1)) * 6) / 6; if (k <= 0) continue; g.globalAlpha = Math.min(1, k); rect(g, x0, y0 + y, w, 1, col); }
+  g.restore();
 }
 function ellipse(g, cx, cy, rx, ry, fn) {
   for (let y = Math.floor(-ry); y <= Math.ceil(ry); y++) {
@@ -40,27 +39,18 @@ function ellipse(g, cx, cy, rx, ry, fn) {
   }
 }
 
-// ---------- gran i valfri storlek: våningar, mörk vänstersida, ljus högersida, kvällsljus i kanten ----------
-// C: { dk, md, lt, rim?, trunk?, snow? }
+// ---------- gran i valfri storlek: samma form som på banorna, här med mörk vänstersida och kvällsljus från höger ----------
+// C: { dk, md, lt, rim?, trunk?, snow?, flip? }  (flip: ljuset från vänster, för dagsljusvinjetterna)
 function pine(g, x, base, h, C, seed = 0) {
-  x = Math.round(x); base = Math.round(base); h = Math.round(h);
-  const trunkH = h >= 9 ? Math.max(2, Math.round(h * 0.12)) : 0, bodyH = h - trunkH, top = base - h, tiers = Math.max(2, Math.round(h / 7));
-  if (trunkH && C.trunk) { rect(g, x - 1, base - trunkH, 2, trunkH + 1, C.trunk); px(g, x, base - trunkH, C.dk); }
-  for (let r = 0; r < bodyH; r++) {
-    const y = top + r, rel = r / bodyH, tp = (rel * tiers) % 1;
-    const hw = Math.max(0.5, (0.5 + rel * h * 0.34) * (0.45 + 0.55 * tp));
-    const jl = hash2(x * 7 + r, seed, 3) % 3 === 0 ? 1 : 0, jr = hash2(x * 5 + r, seed, 4) % 4 === 0 ? 1 : 0;
-    const x0 = Math.round(x - hw) - jl, x1 = Math.round(x + hw) + jr;
-    for (let xx = x0; xx <= x1; xx++) {
-      const u = (xx - x0) / Math.max(1, x1 - x0);
-      let col = u < 0.38 ? C.dk : u > 0.78 ? C.lt : C.md;
-      if (tp > 0.84 && u < 0.9) col = C.dk;
-      if (C.snow && tp < 0.3 && u > 0.2 && u < 0.85) col = C.snow;
-      px(g, xx, y, col);
-    }
-    if (C.rim && tp < 0.7) px(g, x1, y, C.rim);
+  x = Math.round(x); base = Math.round(base); h = Math.max(4, Math.round(h));
+  const w = Math.max(3, Math.round(h * 0.6) | 1), F = pineForm(h, w, seed, h < 16 ? 4 : h < 34 ? 6 : 8), x0 = x - (w >> 1), y0 = base - h + 1;
+  const T = [mixHex(C.dk, '#0c1420', 0.3), C.dk, C.md, C.lt, C.rim || C.lt], tr = C.trunk || C.dk;
+  for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
+    const t = F[y * w + (C.day ? xx : w - 1 - xx)]; if (t < 0) continue;
+    let col = t > 4 ? tr : T[t];
+    if (C.snow && (t === 4 || t === 3)) col = t === 4 ? '#ffffff' : C.snow;
+    px(g, x0 + xx, y0 + y, col);
   }
-  if (C.rim) px(g, x, top, C.rim);
 }
 
 // ---------- sten med mossa ----------
@@ -85,32 +75,27 @@ function tuft(g, x, y, dk, lt) { px(g, x, y, dk); px(g, x + 2, y, dk); px(g, x +
 // Startskärmen
 // =====================================================================================================
 // kvällshimlen: tätare stopp (mellantoner) så att ditheringen blir mjuk och inte rutig
-const SKY = (() => {
-  const base = [[0, '#18203a'], [0.28, '#2c2c4c'], [0.48, '#58395c'], [0.64, '#9a4c58'], [0.78, '#d8704a'], [0.9, '#f6a65a'], [1, '#ffd890']];
-  const out = [];
-  for (let i = 0; i < base.length - 1; i++) { const [p0, c0] = base[i], [p1, c1] = base[i + 1]; out.push([p0, c0], [(p0 + p1) / 2, mixHex(c0, c1, 0.5)]); }
-  out.push(base[base.length - 1]);
-  return out;
-})();
+const SKY = [[0, '#1c2348'], [0.25, '#37305e'], [0.45, '#6a3f6e'], [0.62, '#a95070'], [0.77, '#e0745c'], [0.9, '#f8a860'], [1, '#ffdf96']];
 let homeCache = null;
 function homeLayout(o) {
   const { W, x, w, horizon: H0, py } = o;
   const gy = H0 + 40, mh = py - gy;
   const gcx = Math.round(x + w * 0.6), gcy = Math.round(gy + mh * 0.56), grx = Math.round(Math.min(w * 0.36, 84)), gry = Math.round(Math.max(9, Math.min(mh * 0.28, 26)));
   const hole = { x: Math.round(gcx + grx * 0.45), y: gcy - 2 };
-  const cab = { x: Math.round(x + 3), base: gy + 16, w: 44, wallH: 18, roofH: 15 };
+  const cab = { x: Math.round(x + 10), base: gy + 17, w: 48, wallH: 19, roofH: 18 };
   const log = { x: Math.round(x + w * 0.04), y: py - 4, w: 30 };
   const rockR = { x: Math.round(x + w * 0.9), y: Math.round(gy + mh * 0.42) };
-  const lanterns = [{ x: cab.x + 50, y: gy + 24 }, { x: Math.round(x + w * 0.2), y: Math.round(gy + mh * 0.64) }];
-  return { W, H0, gy, mh, py, x, w, gcx, gcy, grx, gry, hole, cab, log, rockR, lanterns, logoBot: o.logoBot || H0 - 80, sun: { x: Math.round(W * 0.68), y: H0 - 6 } };
+  const lanterns = [{ x: cab.x + 60, y: gy + 22 }, { x: Math.round(x + w * 0.2), y: Math.round(gy + mh * 0.64) }];
+  return { W, H0, gy, mh, py, x, w, gcx, gcy, grx, gry, hole, cab, log, rockR, lanterns, logoBot: o.logoBot || H0 - 80, sun: { x: Math.round(W * 0.7), y: H0 - 27 } };
 }
 function buildSky(L) {
   const [k, g] = canvas(L.W, L.gy);
   vgrad(g, 0, 0, L.W, L.H0 + 8, SKY);
   rect(g, 0, L.H0 + 8, L.W, L.gy - L.H0 - 8, '#ffd890');
-  // solen: stor och låg, med ljusare kärna
+  // solen: stor och låg, med två plana strålringar
   const s = L.sun;
-  ellipse(g, s.x, s.y, 12, 12, (nx, ny) => { const d = nx * nx + ny * ny; return d > 0.8 ? '#ffd27a' : d > 0.4 ? '#ffe7a6' : '#fff4c8'; });
+  ellipse(g, s.x, s.y, 27, 27, (nx, ny) => (nx * nx + ny * ny > 0.55 ? 'rgba(255,214,130,0.14)' : 'rgba(255,220,140,0.3)'));
+  ellipse(g, s.x, s.y, 13, 13, (nx, ny) => { const d = Math.hypot(nx + 0.12, ny + 0.16); return d > 0.86 ? '#ffc868' : d > 0.55 ? '#ffe49a' : '#fff6cc'; });
   // månskära uppe till vänster
   const mx = Math.round(L.W * 0.14), my = Math.max(Math.round(L.logoBot) + 12, Math.round(L.H0 * 0.3));
   ellipse(g, mx, my, 5, 5, (nx, ny, X, Y) => {
@@ -120,26 +105,32 @@ function buildSky(L) {
   });
   return k;
 }
+// två bergskedjor: hopfällda plan med solsida åt höger, skuggsida åt vänster och snö på topparna
 function mountains(g, L) {
-  const ridge = (x) => L.H0 - 12 - 13 * Math.abs(Math.sin(x * 0.019 + 1.2)) - 5 * Math.sin(x * 0.061 + 0.4) - 3 * Math.sin(x * 0.13);
-  for (let x = 0; x < L.W; x++) {
-    const top = Math.round(ridge(x)), slope = ridge(x + 1) - ridge(x);
-    for (let y = top; y < L.H0 + 10; y++) {
-      const d = (y - top) / 14;
-      let col = slope > 0.25 ? '#5e4668' : '#6e5274';
-      if (dither(x, y, Math.min(1, Math.max(0, (y - L.H0 + 10) / 18)))) col = '#a0607a';
-      px(g, x, y, col);
+  const kedja = (peaks, base, C, snow) => {
+    for (let x = 0; x < L.W; x++) {
+      let best = null; for (const p of peaks) { const y = p.y + Math.abs(x - p.x) * p.k + (hash2(x >> 2, p.x, 5) % 3) - 1; if (!best || y < best.y) best = { y, p }; }
+      const top = Math.round(best.y), p = best.p; if (top >= base) continue;
+      for (let y = top; y < base; y++) {
+        // åsen slingrar sig ner från toppen och skiljer solsidan från skuggsidan
+        const d = y - p.y, rx = p.x + Math.sin(d * 0.3 + p.x) * 2.5 - d * 0.14, sun = x > rx, rib = Math.abs(x - p.x) > 6 && ((x - p.x) * (sun ? 1 : -1) - d * 0.55) % 17 < 5 && d > 7;
+        let col = sun ? (rib ? C[2] : C[3]) : (rib ? C[0] : C[1]);
+        const sl = p.y + snow + (hash2(x >> 1, p.x, 7) % 4) * 1.5 + (Math.abs(x - p.x) % 5 < 2 ? 3 : 0);
+        if (snow && y < sl && d >= 0) col = sun ? '#ffd8b8' : '#b48aa8';
+        px(g, x, y, col);
+      }
+      if (x > p.x) px(g, x, top, C[4]);
     }
-    px(g, x, top, slope < -0.1 ? '#e0928a' : '#b07888');
-    if (d0(x)) px(g, x, top + 1, '#8a6080');
-  }
-  function d0(x) { return hash2(x, 1, 77) % 5 === 0; }
+  };
+  const W = L.W, b = L.H0 + 10;
+  kedja([[0.02, 34, 0.62], [0.22, 47, 0.7], [0.45, 33, 0.6], [0.92, 38, 0.6], [1.1, 30, 0.6]].map(([f, h, k]) => ({ x: Math.round(W * f), y: L.H0 - h, k })), b, ['#6b4a78', '#775282', '#a8687e', '#bc7884', '#f0a88c'], 8);
+  kedja([[-0.05, 17, 0.42], [0.13, 21, 0.45], [0.36, 17, 0.4], [0.6, 14, 0.36], [0.82, 22, 0.44], [1.04, 18, 0.42]].map(([f, h, k]) => ({ x: Math.round(W * f), y: L.H0 - h, k })), b, ['#4c3c64', '#56446c', '#74506e', '#845a72', '#b87878'], 0);
 }
-function forestBand(g, L, base, hmin, hmax, step, C, fill, seed) {
-  rect(g, 0, base - 1, L.W, (L.gy + 2) - base + 1, fill);
+function forestBand(g, L, base, hmin, hmax, step, C, fill, seed, gap = null) {
+  if (gap) { rect(g, 0, base - 1, gap[0], (L.gy + 2) - base + 1, fill); rect(g, gap[1], base - 1, L.W - gap[1], (L.gy + 2) - base + 1, fill); } else rect(g, 0, base - 1, L.W, (L.gy + 2) - base + 1, fill);
   for (let i = -1, xx = -4; xx < L.W + 8; i++) {
     const h = hash2(i, seed, 13), ph = hmin + (h % (hmax - hmin + 1));
-    pine(g, xx, base + (h >>> 9) % 3, ph, C, seed * 31 + i);
+    if (!gap || xx < gap[0] + 2 || xx > gap[1] - 2) pine(g, xx, base + (h >>> 9) % 3, ph, C, seed * 31 + i);
     xx += step + ((h >>> 5) % 4);
   }
 }
@@ -147,27 +138,27 @@ function buildLand(L) {
   const [k, g] = canvas(L.W, L.py + 12);
   const { W, H0, gy, mh, py } = L;
   mountains(g, L);
-  // dis mellan bergen och skogen
-  veil(g, 0, H0 - 6, W, 12, '#c27a78', (p) => 0.35 * (1 - Math.abs(p - 0.6) * 1.6));
-  // tre lager skog: långt bort (blålila), mitten (mörkgrön med kvällsljus), nära (kanterna)
-  forestBand(g, L, H0 + 6, 6, 11, 5, { dk: '#3b3a52', md: '#45435c', lt: '#504a62', rim: '#7e5a72' }, '#3b3a52', 1);
-  veil(g, 0, H0 + 2, W, 12, '#8a5a6e', (p) => 0.3 * (1 - p));
-  forestBand(g, L, H0 + 24, 13, 22, 7, { dk: '#1c2e26', md: '#243a2c', lt: '#2e4a32', rim: '#b87a48', trunk: '#2a1c14' }, '#1c2e26', 2);
-  // ängen: varmare och mörkare längst bort, saftigare grön närmast
-  vgrad(g, 0, gy, W, py + 12 - gy, [[0, '#3f6a34'], [0.25, '#4f8239'], [0.6, '#5a9442'], [1, '#62a046']]);
-  veil(g, 0, gy, W, 10, '#8a8a3a', (p) => 0.45 * (1 - p));
-  rect(g, 0, gy, W, 1, '#2a4a2a');
-  for (let i = 0; i < 260; i++) {
-    const h = hash2(i, 5, 21), x = h % W, y = gy + 3 + ((h >>> 10) % Math.max(4, mh + 8));
-    const near = (y - gy) / Math.max(1, mh);
-    if (hash2(i, 6, 3) % 3 === 0) tuft(g, x, y, '#3f6e32', near > 0.5 ? '#86c45e' : '#6aa84a');
-    else px(g, x, y, near > 0.4 ? '#74b252' : '#558c3e');
+  veil(g, 0, H0 - 4, W, 12, '#e08c78', (p) => 0.42 * p);
+  // skog i tre lager: blålila längst bort, blågrön i mitten, varm grön närmast ängen
+  forestBand(g, L, H0 + 8, 8, 14, 4, { dk: '#443c60', md: '#4e4468', lt: '#5e4e70', rim: '#94647c' }, '#443c60', 1);
+  // skogssjön som speglar himlen
+  const sx = Math.round(L.x + L.w * 0.64), sw = Math.round(L.w * 0.3), sy = H0 + 20;
+  rect(g, 0, H0 + 9, W, gy - H0 - 8, '#2c3e4c');
+  forestBand(g, L, H0 + 19, 11, 18, 6, { dk: '#263c4a', md: '#2e4a50', lt: '#3c5c56', rim: '#8a7258' }, '#263c4a', 4);
+  ellipse(g, sx, sy + 8, sw, 9, (nx, ny, X, Y) => (ny < -0.82 ? '#ffe2a0' : Math.abs(X + (L.sun.x - sx) * -1) < 5 + (Y & 1) * 3 ? '#ffd888' : (Y + 20) % 5 === 0 && (X + 90) % 23 < 11 ? '#f8b070' : ny < -0.2 ? '#d87868' : '#a45a70'));
+  forestBand(g, L, H0 + 35, 15, 26, 7, { dk: '#17302c', md: '#204034', lt: '#2e563a', rim: '#d09a50', trunk: '#38221c' }, '#17302c', 2, [sx - sw + 8, sx + sw - 8]);
+  // ängen: kvällssolen ligger på längst bort, saftigt grönt närmast
+  vgrad(g, 0, gy, W, py + 12 - gy, [[0, '#7c9640'], [0.14, '#5e8c3e'], [0.5, '#569442'], [1, '#64a848']], 9);
+  // gräset: v-formade tuvor som växer mot förgrunden
+  for (let i = 0; i < 90; i++) {
+    const h = hash2(i, 5, 21), x = h % W, y = gy + 5 + ((h >>> 10) % Math.max(4, mh + 6)), nr = (y - gy) / Math.max(1, mh);
+    px(g, x, y, '#9cd05c'); px(g, x + 2, y, '#9cd05c'); px(g, x + 1, y + 1, '#3f7a38'); if (nr > 0.45) { px(g, x, y - 1, '#b8e070'); px(g, x + 1, y, '#4c8a3c'); }
   }
   // gran nära till höger och vänster (ramar in bilden)
-  const near = { dk: '#14241a', md: '#1c3020', lt: '#264028', rim: '#d08a48', trunk: '#2a1a10' };
-  pine(g, L.x + L.w - 2, gy + 20, 64, near, 91);
-  pine(g, L.x + L.w + 14, gy + 30, 74, near, 92);
-  pine(g, L.x - 14, gy + 8, 56, near, 93);
+  const near = { dk: '#16302e', md: '#1f4436', lt: '#30603a', rim: '#e0a04c', trunk: '#4a2c1e' };
+  pine(g, L.x + L.w - 3, gy + 14, 66, near, 91);
+  pine(g, L.x + L.w + 12, gy + 26, 78, near, 92);
+  pine(g, L.x - 4, gy + 5, 62, near, 93); pine(g, L.x + 66, gy + 2, 40, near, 94);
   // stigen från stugan
   path(g, L);
   cabin(g, L);
@@ -213,7 +204,7 @@ function logArt(g, x, y, w) {
   // snittytan med årsringar
   ellipse(g, x + w, y + 3, 3, 3.5, (nx, ny) => { const d = Math.sqrt(nx * nx + ny * ny); return d > 0.8 ? PAL.wd2 : d > 0.45 ? PAL.wd0 : d > 0.25 ? PAL.wd1 : PAL.wd0; });
 }
-const pathPoints = (L) => ({ ax: L.cab.x + 31, ay: L.cab.base + 1, bx: Math.round(L.x + L.w * 0.28), by: L.py + 10, mx: L.cab.x + 60, my: Math.round((L.cab.base + 1 + L.py + 10) / 2) });
+const pathPoints = (L) => ({ ax: L.cab.x + 38, ay: L.cab.base + 5, bx: Math.round(L.x + L.w * 0.28), by: L.py + 10, mx: L.cab.x + 62, my: Math.round((L.cab.base + 1 + L.py + 10) / 2) });
 function pathAt(P, t) {
   const x = (1 - t) ** 2 * P.ax + 2 * (1 - t) * t * P.mx + t * t * P.bx, y = (1 - t) ** 2 * P.ay + 2 * (1 - t) * t * P.my + t * t * P.by;
   const dx = 2 * (1 - t) * (P.mx - P.ax) + 2 * t * (P.bx - P.mx), dy = 2 * (1 - t) * (P.my - P.ay) + 2 * t * (P.by - P.my);
@@ -229,50 +220,50 @@ function path(g, L) {
   }
 }
 function cabin(g, L) {
-  const { x, base, w } = L.cab, wallH = L.cab.wallH, wy = base - wallH;
-  rect(g, x - 2, base, w + 6, 2, 'rgba(8,16,10,0.4)');
-  // väggar av stockar
-  for (let r = 0; r < wallH; r += 3) {
-    rect(g, x, wy + r, w, 3, PAL.wd2);
-    rect(g, x, wy + r, w, 1, PAL.wd1);
-    rect(g, x, wy + r + 2, w, 1, PAL.wd3);
-    ellipse(g, x - 1, wy + r + 1, 1.4, 1.4, (nx, ny) => (nx * nx + ny * ny < 0.3 ? PAL.wd0 : PAL.wd1));
-    ellipse(g, x + w, wy + r + 1, 1.4, 1.4, (nx, ny) => (nx * nx + ny * ny < 0.3 ? PAL.wd0 : PAL.wd2));
+  const { x, base, w, wallH, roofH } = L.cab, wy = base - wallH, W1 = ['#4a2a22', '#74442c', '#9c6238', '#c48448', '#e8b06a'];
+  rect(g, x - 3, base + 1, w + 12, 2, 'rgba(24,30,30,0.4)'); rect(g, x + 2, base + 3, w + 12, 1, 'rgba(24,30,30,0.25)');
+  // stengrund
+  for (let i = -1; i < w + 1; i += 5) { rect(g, x + i, base - 2, 5, 3, i % 2 ? PAL.st2 : PAL.st1); rect(g, x + i, base - 2, 4, 1, PAL.st0); rect(g, x + i + 4, base - 2, 1, 3, PAL.st3); }
+  // liggande stockar, varje stock rund: ljus rygg, mörk undersida, knutar i hörnen
+  for (let r = 0; r < wallH - 2; r += 4) {
+    const y = wy + r;
+    rect(g, x, y, w, 4, W1[2]); rect(g, x, y, w, 1, W1[4]); rect(g, x, y + 1, w, 1, W1[3]); rect(g, x, y + 3, w, 1, W1[0]);
+    for (let i = 0; i < 3; i++) { const h = hash2(i, r, 6); rect(g, x + 4 + (h % (w - 14)), y + 2, 4 + (h % 5), 1, W1[1]); }
+    for (const ex of [x - 2, x + w - 1]) { rect(g, ex, y, 3, 3, W1[4]); px(g, ex + 1, y + 1, W1[1]); rect(g, ex, y + 3, 3, 1, W1[0]); }
   }
-  veil(g, x, wy, 10, wallH, PAL.wd3, () => 0.45);
-  // fönstret med varmt sken
-  const wx = x + 5, wyy = wy + 3;
-  rect(g, wx - 1, wyy - 1, 11, 9, PAL.wd4);
-  vgrad(g, wx, wyy, 9, 7, [[0, '#fff3b0'], [1, '#f2b03b']]);
-  rect(g, wx + 4, wyy, 1, 7, PAL.wd3); rect(g, wx, wyy + 3, 9, 1, PAL.wd3);
-  rect(g, wx - 2, wyy + 7, 13, 2, PAL.wd1); rect(g, wx - 2, wyy + 7, 13, 1, PAL.wd0);
-  for (const fx of [wx - 1, wx + 3, wx + 7]) { px(g, fx, wyy + 6, PAL.rd1); px(g, fx + 1, wyy + 6, PAL.gr3); }
-  // dörren
-  const dx = x + 27, dh = 14;
-  rect(g, dx - 1, base - dh - 1, 9, dh + 1, PAL.wd4);
-  rect(g, dx, base - dh, 7, dh, '#7a3e1c');
-  for (let i = 1; i < 7; i += 2) rect(g, dx + i, base - dh, 1, dh, '#64301a');
-  px(g, dx + 5, base - 6, PAL.au1);
-  rect(g, dx - 2, base, 11, 1, PAL.st1);
-  // taket: spån med mossa, utstickande takfot
-  const ry = wy, rh = L.cab.roofH, over = 4;
-  for (let r = 0; r < rh; r++) {
-    const f = r / rh, half = Math.round((w / 2 + over) * f) + 2, cx = x + w / 2;
-    for (let xx = -half; xx <= half; xx++) {
-      const X = Math.round(cx + xx), Y = ry - rh + r, rowp = r % 3;
-      let col = rowp === 2 ? '#3e2418' : xx < 0 ? '#6a4030' : '#7e5038';
-      const h = hash2(X, Y, 44);
-      if (h % 5 === 0 || (r > rh - 4 && h % 3 === 0)) col = h % 2 ? PAL.gr2 : PAL.gr0;
-      if (Math.abs(xx) === half) col = '#2e1a10';
-      px(g, X, Y, col);
+  rect(g, x, wy, w, 2, W1[0]);   // takets skugga
+  // fönstret: varmt ljus, spröjs, luckor och blomlåda
+  const wx = x + 9, yy = wy + 4;
+  rect(g, wx - 1, yy - 1, 12, 10, W1[0]); rect(g, wx, yy, 10, 8, '#ffc858'); rect(g, wx, yy, 10, 3, '#ffe898'); px(g, wx + 1, yy + 1, '#fffbe0'); px(g, wx + 2, yy, '#fffbe0');
+  rect(g, wx + 4, yy, 2, 8, W1[1]); rect(g, wx, yy + 4, 10, 1, W1[1]);
+  for (const lx of [wx - 5, wx + 11]) { rect(g, lx, yy - 1, 4, 10, '#3c7a4a'); rect(g, lx, yy - 1, 4, 1, '#74b464'); rect(g, lx + 3, yy, 1, 9, '#265a3a'); rect(g, lx + 1, yy + 2, 1, 5, '#265a3a'); }
+  rect(g, wx - 2, yy + 9, 14, 3, W1[2]); rect(g, wx - 2, yy + 9, 14, 1, W1[4]);
+  for (let i = 0; i < 6; i++) { px(g, wx - 1 + i * 2, yy + 8, ['#f07a5a', '#ffd860', '#f8a8b8'][i % 3]); px(g, wx + i * 2, yy + 8, '#6cb04c'); }
+  // dörren med rundat överstycke, handtag och trappsten
+  const dx = x + 32, dh = 15;
+  rect(g, dx - 1, base - dh - 1, 11, dh, W1[0]); rect(g, dx, base - dh, 9, dh - 1, '#a04c30'); rect(g, dx, base - dh, 9, 1, '#d8784c'); rect(g, dx, base - dh, 1, dh - 1, '#d8784c');
+  for (const i of [3, 6]) rect(g, dx + i, base - dh + 1, 1, dh - 2, '#74342a');
+  rect(g, dx + 3, base - dh + 2, 3, 3, '#ffd870'); px(g, dx + 7, base - 8, '#ffe898');
+  rect(g, dx - 2, base - 1, 13, 2, PAL.st1); rect(g, dx - 2, base - 1, 13, 1, PAL.st0);
+  // skorstenen av natursten (bakom taket)
+  const cx2 = x + w - 13, ct = wy - roofH - 3;
+  for (let r = 0; r < 14; r++) { rect(g, cx2, ct + r, 8, 1, r % 4 === 3 ? PAL.st3 : PAL.st2); if (r % 4 < 3) { rect(g, cx2, ct + r, 3, 1, PAL.st1); px(g, cx2 + (r % 8 < 4 ? 3 : 5), ct + r, PAL.st3); } px(g, cx2 + 7, ct + r, '#e8a868'); }
+  rect(g, cx2 - 1, ct - 2, 10, 2, PAL.st1); rect(g, cx2 - 1, ct - 2, 10, 1, PAL.st0);
+  // taket: valmat, i rader av spån med ljus framkant, mossa i kluster
+  const over = 6;
+  for (let r = 0; r < roofH; r++) {
+    const f = r / (roofH - 1), a = Math.round(x + 9 - (9 + over) * f), b = Math.round(x + w - 9 + (9 + over) * f), row = Math.floor(r / 3), rr = r % 3;
+    for (let X = a; X <= b; X++) {
+      const k = (X + row * 4 + 60) % 8;
+      let col = rr === 2 ? '#5c3040' : rr === 0 ? '#c8705a' : '#a0504c';
+      if (k === 0) col = '#5c3040'; else if (rr < 2 && hash2(Math.floor((X + row * 4 + 60) / 8), row, 9) % 4 === 0) col = rr ? '#8a4448' : '#b46054';
+      if (X === a || X === b) col = '#4a2834';
+      px(g, X, wy - roofH + r + 1, col);
     }
   }
-  rect(g, x - over - 2, ry, w + 2 * over + 4, 2, '#2e1a10');
-  for (let i = 0; i < w + 2 * over; i++) if (hash2(i, 7, 7) % 3 === 0) px(g, x - over + i, ry + 2, PAL.gr0);
-  // skorstenen
-  const cx2 = x + w - 8;
-  rect(g, cx2, ry - rh - 2, 6, 10, PAL.st2); rect(g, cx2, ry - rh - 2, 2, 10, PAL.st1); rect(g, cx2 - 1, ry - rh - 3, 8, 2, PAL.st3); rect(g, cx2 - 1, ry - rh - 3, 8, 1, PAL.st1);
-  for (let i = 0; i < 4; i++) px(g, cx2 + 1 + (i % 2) * 3, ry - rh + i * 2, PAL.st3);
+  rect(g, x + 8, wy - roofH, w - 15, 1, '#eca078');
+  rect(g, x - over, wy + 1, w + 2 * over + 1, 2, W1[1]); rect(g, x - over, wy + 1, w + 2 * over + 1, 1, W1[3]);
+  for (const [mx, my, mw] of [[x - 4, wy - 2, 9], [x + 1, wy - 5, 6], [x + 40, wy - 1, 10], [x + 12, wy - roofH, 7]]) { rect(g, mx, my, mw, 2, '#5a9440'); rect(g, mx + 1, my - 1, mw - 3, 1, '#94c85a'); rect(g, mx + 1, my + 2, mw - 4, 1, '#3c6c38'); }
 }
 function green(g, L) {
   const { gcx, gcy, grx, gry } = L;
@@ -284,7 +275,7 @@ function green(g, L) {
     let col = stripe ? '#7cc05a' : '#6aae4c';
     if (ny < -0.86) col = '#a6d878';
     else if (ny > 0.8) col = '#548f3e';
-    else if (nx > 0.45 && dither(gcx + X, gcy + Y, (nx - 0.45) * 0.45)) col = stripe ? '#94c45a' : '#80b44e';
+    else if (nx > 0.62) col = stripe ? '#a4d060' : '#8cc054';   // solsidan
     return col;
   });
   // hålet
@@ -313,17 +304,16 @@ export function drawHomeScene(c, t, o) {
     if (tw > -0.3) rect(c, sx, sy, 1, 1, tw > 0.75 && h % 3 === 0 ? PAL.white : '#cfc8e0');
     if (tw > 0.92 && h % 4 === 0) { rect(c, sx - 1, sy, 3, 1, 'rgba(255,255,255,0.35)'); rect(c, sx, sy - 1, 1, 3, 'rgba(255,255,255,0.35)'); }
   }
-  glow(c, L.sun.x, L.sun.y, 40, '#ffb060', 1.5);
   // moln som driver, upplysta underifrån
   for (let i = 0; i < 4; i++) {
-    const h = hash2(i, 11, 3), cw = 26 + (h % 30), cy = Math.round(L.logoBot + 8 + (L.H0 - 34 - L.logoBot) * ((i % 3) / 2)) + ((h >>> 6) % 8);
+    const h = hash2(i, 11, 3), cw = 30 + (h % 30), cy = Math.round(L.logoBot + 8 + (L.H0 - 34 - L.logoBot) * ((i % 3) / 2)) + ((h >>> 6) % 8);
     const cx = Math.round(((h >>> 3) % (L.W + 60) + t * (1.2 + i * 0.35)) % (L.W + 70)) - 50;
     cloud(c, cx, cy, cw, i);
   }
   c.drawImage(land, 0, 0);
   drawVillage(c, L, t);   // mossfolkets by (s6)
   // rök ur skorstenen
-  const ch = { x: L.cab.x + L.cab.w - 5, y: L.cab.base - L.cab.wallH - L.cab.roofH - 4 };
+  const ch = { x: L.cab.x + L.cab.w - 9, y: L.cab.base - L.cab.wallH - L.cab.roofH - 6 };
   for (let i = 0; i < 6; i++) {
     const k = ((t * 0.22 + i / 6) % 1), r = 1 + k * 3;
     c.globalAlpha = 0.55 * (1 - k);
@@ -332,7 +322,7 @@ export function drawHomeScene(c, t, o) {
   }
   // varma ljus: fönstret och lyktorna fladdrar
   const fl = (s) => 1 + Math.sin(t * 9 + s) * 0.12 + Math.sin(t * 23 + s * 3) * 0.08;
-  glow(c, L.cab.x + 9, L.cab.base - 11, 14, '#ffc060', 1.3 * fl(1));
+  glow(c, L.cab.x + 14, L.cab.base - 11, 15, '#ffc060', 1.2 * fl(1));
   for (const [i, l] of L.lanterns.entries()) lantern(c, l.x, l.y, fl(i * 2.3));
   // en besökare går stigen från stugan ner mot oss, och senare tillbaka in
   const k = (t % 6) / 6, cheer = k > 0.6 && k < 0.86;
@@ -343,7 +333,7 @@ export function drawHomeScene(c, t, o) {
     drawWalker(c, q.x, q.y, 0, dir, t);
   }
   // mossgubben på taket
-  drawMoss(c, L.cab.x + 15, L.cab.base - L.cab.wallH - 4, { kind: 'acorn', body: 2, t, cheer, seed: 4, shadow: false });
+  drawMoss(c, L.cab.x + 18, L.cab.base - L.cab.wallH - L.cab.roofH + 2, { kind: 'acorn', body: 2, t, cheer, seed: 4, shadow: false });
   // hålet, flaggan och greenens figurer (bakifrån och framåt)
   const H = L.hole;
   flagArt(c, H.x, H.y, t);
@@ -370,10 +360,18 @@ export function drawHomeScene(c, t, o) {
   }
   return L;
 }
+// ett moln: runda bullar med lila skugga och solen underifrån (ritas en gång per storlek)
+const CLOUDS = new Map();
 function cloud(c, x, y, w, i) {
-  const rows = [[0.25, 0.6, '#7a5070'], [0.1, 0.85, '#a05a6e'], [0, 1, '#d87a6a'], [0.15, 0.9, '#f4a070']];
-  rows.forEach(([a, b, col], r) => rect(c, x + Math.round(w * a) + (i % 2) * r, y + r, Math.round(w * (b - a)), 1, col));
-  rect(c, x + Math.round(w * 0.3), y - 1, Math.round(w * 0.25), 1, '#6a4868');
+  let im = CLOUDS.get(w + ':' + i);
+  if (!im) {
+    const h = 13, [k, g] = canvas(w, h), P = [], n = 3 + (i % 3);
+    for (let j = 0; j < n; j++) { const f = (j + 0.5) / n, r = (j === 1 + (i % 2) ? 5.4 : 3.6) - Math.abs(f - 0.5) * 2; P.push([4 + f * (w - 8), h - 3 - r * 0.7, r]); }
+    const inn = (X, Y) => (Y < h - 2 && Y > 0 && P.some(([a, b, r]) => ((X - a) / (r * 1.7)) ** 2 + ((Y - b) / r) ** 2 < 1)) || (Y >= h - 5 && Y < h - 2 && X > 2 + (h - Y) && X < w - 3 - (h - Y));
+    for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) if (inn(X, Y)) px(g, X, Y, !inn(X, Y + 1) ? '#ffd090' : !inn(X, Y + 2) || !inn(X + 1, Y + 1) ? '#f49a78' : !inn(X, Y - 2) ? '#9a5e84' : '#c4707e');
+    CLOUDS.set(w + ':' + i, im = k);
+  }
+  c.drawImage(im, x, y - 5);
 }
 function lantern(c, x, y, f) {
   rect(c, x + 1, y - 1, 2, 2, PAL.shadow);

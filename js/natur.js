@@ -1,7 +1,8 @@
 // Naturen runt banan: pixelpenna (Uint32-buffert), sel-out-kontur och alla procedurella sprites – granar, björkar,
 // lövträd, buskar, ormbunkar, stenar, stubbar, stockar, svampar, vass, och sakerna vid banan (skylt, bänk,
-// bolltvätt, lykta, gruvvagn, lådor, tunnor). Stilen följer Cafe Tycoon: 3–5 toner per material, ljus från
-// uppe till vänster, kontur i en mörk ton av grannpixelns egen färg (inte svart), mjuk skugga nere till höger.
+// bolltvätt, lykta, gruvvagn, lådor, tunnor). Omritat 2026-12-23: platta toner i kluster (inget raster och inget
+// pixelbrus), 4–5 toner per material med blå skugga och gult ljus, ljus uppe till vänster, kontur i en mörk ton av
+// grannpixelns egen färg (inte svart) och en platt skugga nere till höger.
 // Färgerna lagras som ABGR (samma byteordning som ImageData på iPhone och i Chrome), 0 = genomskinlig.
 import { hash2 } from './gfx.js';
 
@@ -38,8 +39,8 @@ export function field(W, H, s, k) {
   }
   return out;
 }
-// kontinuerlig ton v (0..n-1) → index, ditherat i Bayer-mönster
-export const q = (v, x, y, n) => { const i = Math.floor(v + bay(x, y)); return i < 0 ? 0 : i >= n ? n - 1 : i; };
+// kontinuerlig ton v (0..n-1) → index, avrundat till platta toner (x, y är kvar i anropen men används inte: inget raster)
+export const q = (v, x, y, n) => { const i = Math.floor(v + 0.5); return i < 0 ? 0 : i >= n ? n - 1 : i; };
 
 // ---------- sprites: { w, h, d: Uint32Array, ax, ay } (ax, ay = foten) ----------
 export const mk = (w, h) => ({ w, h, d: new Uint32Array(w * h), ax: w >> 1, ay: h - 1 });
@@ -84,12 +85,10 @@ export function blit(B, s, x0, y0, flip = false) {
 // rita med foten i (x, y)
 export const place = (B, s, x, y, flip = false) => blit(B, s, x - (flip ? s.w - 1 - s.ax : s.ax), y - s.ay, flip);
 export function darken(B, x, y, f) { if (x < 0 || y < 0 || x >= B.w || y >= B.h) return; const i = y * B.w + x; B.d[i] = mulc(B.d[i], f); }
-// mjuk, ditherad skuggellips
+// platt skuggellips
 export function shadowEll(B, cx, cy, rx, ry, f = 0.66) {
   for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
-    const t = ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2;
-    if (t >= 1) continue;
-    if (t > 0.55) { if (bay(x, y) < 0.5) darken(B, x, y, (1 + f) / 2); } else darken(B, x, y, f);
+    if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 < 0.86) darken(B, x, y, f);
   }
 }
 export function toCanvas(s) {
@@ -100,105 +99,101 @@ export function toCanvas(s) {
 }
 
 // ---------- paletter ----------
-const INK_G = hexc('#0a160e'), INK_W = hexc('#1c100a'), INK_S = hexc('#16151a');
+const INK_G = hexc('#10201e'), INK_W = hexc('#2a1512'), INK_S = hexc('#221e26');
 const T = {
-  pine: tones(['#173320', '#1f4429', '#2a5832', '#3a6f3c', '#56914c']),
-  spruce: tones(['#132a26', '#1a3c34', '#245043', '#336652', '#4d836a']),
-  young: tones(['#1d391c', '#2a5026', '#39692f', '#4e853b', '#70a650']),
-  darkpine: tones(['#101f17', '#17301f', '#203f28', '#2c5232', '#41693f']),
-  birch: tones(['#3e6c2b', '#528936', '#6ba543', '#8ac259', '#b2dc7c']),
-  oak: tones(['#22451f', '#2f5b28', '#3f7433', '#538e40', '#75ad56']),
-  autumn: tones(['#6e3f17', '#93581f', '#b8772a', '#d69a3c', '#f0c466']),
-  bush: tones(['#203f1d', '#2c5527', '#3b6d31', '#4f873e', '#70a555']),
+  pine: tones(['#14352c', '#1d4c35', '#2c683c', '#4c8a42', '#8ab850']),
+  spruce: tones(['#12302b', '#19463a', '#27614a', '#43815a', '#7cae74']),
+  young: tones(['#1e4426', '#2e602c', '#488236', '#70a53e', '#b2d25c']),
+  darkpine: tones(['#122620', '#18352a', '#224834', '#34603f', '#5a8450']),
+  birch: tones(['#35682f', '#4c8a34', '#6cab3e', '#96c84c', '#cfe678']),
+  oak: tones(['#1f4a2c', '#2e6530', '#458338', '#69a340', '#a4c856']),
+  autumn: tones(['#7a3a1c', '#a85522', '#cf7a2c', '#eba53c', '#fbd46a']),
+  bush: tones(['#1f4a2a', '#2f652e', '#468436', '#6aa43e', '#9cc452']),
   trunk: tones(['#3a2414', '#5a3a20', '#7d5531']),
   birchBark: tones(['#2a2622', '#c9c2ad', '#ebe6d6']),
-  rock: tones(['#43423c', '#5e5c53', '#7f7c70', '#a3a090', '#cac6b3']),
-  mrock: tones(['#2f2a25', '#48413a', '#655c52', '#877c6f', '#ada08f']),
-  moss: tones(['#2d5126', '#3f6b30', '#58893d']),
+  rock: tones(['#46424a', '#625e60', '#858078', '#aca692', '#d8d2b8']),
+  mrock: tones(['#322a30', '#4c4240', '#6c5f55', '#918272', '#bcab92']),
+  moss: tones(['#2f5a2c', '#4a7e36', '#74a644']),
   fern: tones(['#244a22', '#356b2f', '#4f8c3c', '#6ea94c']),
   wood: tones(['#4a2a15', '#6e4222', '#9a6236', '#b97f48', '#d9a066', '#f0c48a']),
   grain: tones(['#7a4a24', '#a8703c', '#cf9a5c', '#e8bb80']),
 };
 export const TONES = T;
 
-// ---------- gran: tre till sex våningar, ljus vänsterkant, skugga under varje våning ----------
-export function pine(H, W, seed, tn = T.pine, ink = INK_G, tierH = 6.2) {
-  const s = mk(W, H), cx = (W - 1) / 2;
-  const trunkH = Math.max(2, Math.round(H * 0.14)), Hc = H - trunkH + 1;
-  const tier = new Int8Array(W * H).fill(-1);
-  const n = Math.max(2, Math.round(Hc / tierH));
-  for (let k = n - 1; k >= 0; k--) {
-    const bot = Math.min(Hc - 1, Math.round((Hc * (k + 1)) / n) - 1);
-    const top = k === 0 ? 0 : Math.max(0, Math.round(bot - (Hc / n) * 1.9));
-    const hwMax = (W / 2) * (0.4 + (0.6 * (k + 1)) / n);
-    for (let y = top; y <= bot; y++) {
-      const f = (y - top + 1) / (bot - top + 1);
-      const hw = 0.5 + (hwMax - 0.5) * Math.pow(f, 0.85) + ((y + k + seed) & 1 ? 0.55 : -0.25);
-      for (let x = 0; x < W; x++) {
-        const dx = Math.abs(x - cx);
-        if (dx > hw) continue;
-        if (y === bot && dx > hw - 1.7 && rnd(x, k, seed) < 0.55) continue;
-        tier[y * W + x] = k;
+// ---------- gran: grenvåningar med hängande spetsar ----------
+// tonkartan (0 mörkast … 4 ljusast, 5–7 stam, -1 tom) delas med startskärmen och vinjetterna (vista.js)
+const FORM = new Map();
+export function pineForm(H, W, seed, tierH = 6.4) {
+  const key = H + ':' + W + ':' + (seed % 6) + ':' + tierH; let F = FORM.get(key); if (F) return F;
+  seed %= 6;
+  F = new Int8Array(W * H).fill(-1);
+  const cx = (W - 1) / 2, trunkH = H < 9 ? 0 : Math.max(2, Math.round(H * 0.12)), Hc = H - trunkH, n = Math.max(2, Math.round(Hc / tierH));
+  const tw = W >= 26 ? 4 : W >= 13 ? 3 : 2, tx0 = Math.round(cx - tw / 2 + 0.01);
+  if (trunkH) for (let y = Hc - 2; y < H; y++) for (let j = 0; j < tw; j++) F[y * W + tx0 + j] = j === 0 ? 7 : j === tw - 1 ? 5 : 6;
+  for (let k = n - 1; k >= 0; k--) {   // nederst först, varje våning ligger ovanpå den under
+    const yB = Math.round((Hc - 1) * Math.pow((k + 1) / n, 0.94)), yT = k === 0 ? 0 : Math.max(0, Math.round(yB - (Hc / n) * 2));
+    const hw = Math.max(1, (W / 2 - 0.4) * (0.3 + 0.7 * Math.pow((k + 1) / n, 0.9))), curve = Math.min(3, (Hc / n) * 0.42);
+    const lean = ((hash2(k, seed, 5) % 3) - 1) * (W > 14 ? 0.6 : 0);
+    for (let x = 0; x < W; x++) {
+      const dx = x - cx - lean, a = Math.abs(dx) / hw; if (a > 1) continue;
+      const tooth = W < 9 ? 0 : (x + k * 2 + seed) % 3 === 0 ? 1 : 0;   // var tredje kolumn hänger ner en spets
+      const yE = Math.min(Hc - 1, Math.round(yB - a * a * curve) - (tooth ? 0 : 1)), yS = yT + (yB - yT) * Math.pow(a, 1.25);
+      if (k < n - 1) for (let j = 1; j <= (H > 20 ? 2 : 1); j++) { const i = (yE + j) * W + x; if (yE + j < Hc && F[i] >= 0 && F[i] < 5) F[i] = 0; }
+      for (let y = Math.max(0, Math.ceil(yS)); y <= yE; y++) {
+        const u = dx / hw, top = y - yS < 1.2;
+        let t = u < -0.28 ? 3 : u < 0.34 ? 2 : 1;
+        if (top && u < 0.1 && k > 0) t = 3;
+        if (tooth && y >= yE - 1) t = u < -0.2 ? 4 : u < 0.3 ? 3 : 2;               // ljus på spetsarna
+        else if (!tooth && y === yE && t > 0) t--;
+        else if (W > 18 && (x + k) % 5 === 1 && ((y + seed) >> 1) % 4 === 0 && t === 2) t = 1;   // enstaka barrstråk, två pixlar höga
+        F[y * W + x] = t;
       }
     }
   }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, k = tier[i]; if (k < 0) continue;
-    const u = (x - cx) / (W / 2), up = y > 0 ? tier[i - W] : -1, up2 = y > 1 ? tier[i - 2 * W] : -1;
-    let L = 2.15 - u * 1.55 + (rnd(x, y, seed + 7) - 0.5) * 0.8;
-    if (up >= 0 && up !== k) L -= 1.7; else if (up2 >= 0 && up2 !== k && up === k) L -= 0.7;
-    if (up < 0) L += 0.7;
-    let c = tn[q(L, x, y, 4)];
-    if (up < 0 && u < 0.15 && rnd(x, y, seed + 3) < 0.55) c = tn[4];
-    s.d[i] = c;
-  }
-  const tw = W >= 28 ? 4 : W >= 15 ? 3 : 2, tx0 = Math.round(cx - tw / 2 + 0.01);
-  for (let y = Hc - 2; y < H; y++) for (let j = 0; j < tw; j++) {
-    const i = y * W + tx0 + j; if (tier[i] >= 0) continue;
-    s.d[i] = T.trunk[j === 0 ? 2 : j === tw - 1 ? 0 : 1];
-  }
-  if (tw >= 3) { put(s, tx0 - 1, H - 1, T.trunk[1]); put(s, tx0 + tw, H - 1, T.trunk[0]); }
-  return selout(s, ink);
+  F[Math.round(cx)] = 4;
+  FORM.set(key, F); return F;
+}
+export function pine(H, W, seed, tn = T.pine, ink = INK_G, tierH = 6.4) {
+  const s = mk(W, H), F = pineForm(H, W, seed, tierH);
+  for (let i = 0; i < W * H; i++) if (F[i] >= 0) s.d[i] = F[i] > 4 ? T.trunk[F[i] - 5] : tn[F[i]];
+  return selout(s, ink, 0.5);
 }
 
-// ---------- lövträd, björk och buske: en klump av cirklar, ljus uppe till vänster, lövklungor ----------
+// ---------- lövträd, björk och buske: runda lövklungor, var och en med egen ljus hätta och skugga ----------
 export function leafy(H, W, seed, kind, tn) {
   tn = tn || (kind === 'birch' ? T.birch : kind === 'bush' ? T.bush : T.oak);
   const s = mk(W, H), bush = kind === 'bush';
-  const trunkH = bush ? 0 : Math.round(H * (kind === 'birch' ? 0.36 : 0.26));
+  const trunkH = bush ? 0 : Math.round(H * (kind === 'birch' ? 0.34 : 0.26));
   const Hc = bush ? H : H - trunkH + 2, cx = (W - 1) / 2;
-  const R0 = Math.min(W / 2, Hc / 2) - 0.6, cy0 = Hc - R0 - 0.6;
-  const C = [[cx, cy0, R0]];
-  const nC = 3 + (hash2(seed, 1, 5) % 3);
-  for (let i = 0; i < nC; i++) {
-    const a = -Math.PI * (0.05 + 0.9 * rnd(i, seed, 11)), r = R0 * (0.42 + rnd(i, seed, 12) * 0.25), d = R0 - r * 0.85;
-    C.push([cx + Math.cos(a) * d * (W > Hc ? 1.25 : 0.95), cy0 + Math.sin(a) * d * 0.95, r]);
-  }
-  if (W > Hc * 1.1) { C.push([cx - R0 * 0.75, cy0 + R0 * 0.25, R0 * 0.6]); C.push([cx + R0 * 0.75, cy0 + R0 * 0.25, R0 * 0.6]); }
-  // stam först (kronan ritas över)
-  if (!bush) {
-    const tw = W >= 16 ? 3 : 2, tx0 = Math.round(cx - tw / 2 + 0.01);
-    for (let y = Math.round(cy0); y < H; y++) for (let j = 0; j < tw; j++) {
+  if (!bush) {   // stammen först (kronan ritas över)
+    const tw = W >= 16 ? 4 : W >= 13 ? 3 : 2, tx0 = Math.round(cx - tw / 2 + 0.01);
+    for (let y = Math.round(Hc * 0.6); y < H; y++) for (let j = 0; j < tw; j++) {
       let c;
-      if (kind === 'birch') { c = T.birchBark[j === tw - 1 ? 1 : 2]; if (rnd(tx0, y, seed + 9) < 0.22 || (j === 0 && rnd(y, 3, seed) < 0.12)) c = T.birchBark[0]; }
+      if (kind === 'birch') { c = T.birchBark[j === tw - 1 ? 1 : 2]; if ((y + seed) % 4 === 0 && j !== (y >> 2) % tw) c = T.birchBark[0]; }
       else c = T.trunk[j === 0 ? 2 : j === tw - 1 ? 0 : 1];
       put(s, tx0 + j, y, c);
     }
+    for (let j = 0; j < tw; j++) put(s, tx0 + j, Hc, kind === 'birch' ? T.birchBark[1] : T.trunk[0]);   // kronans skugga på stammen
     if (kind !== 'birch') { put(s, tx0 - 1, H - 1, T.trunk[1]); put(s, tx0 + tw, H - 1, T.trunk[0]); }
   }
-  for (let y = 0; y < Hc; y++) for (let x = 0; x < W; x++) {
-    let best = 0, bc = null;
-    for (const c of C) { const v = 1 - Math.hypot(x + 0.5 - c[0], y + 0.5 - c[1]) / c[2]; if (v > best) { best = v; bc = c; } }
-    if (!bc) continue;
-    if (best < 0.16 && rnd(x, y, seed) < 0.5) continue;
-    const nx = (x + 0.5 - bc[0]) / bc[2], ny = (y + 0.5 - bc[1]) / bc[2];
-    let L = 1.85 - (nx * 0.95 + ny * 1.25) + (vnoise(x, y, 2.6, seed) - 0.5) * 1.15;
-    if (best < 0.2) L -= 0.3;
-    let c = tn[q(L, x, y, 4)];
-    if (L > 3.1 && rnd(x, y, seed + 2) < 0.35) c = tn[4];
-    s.d[y * W + x] = c;
+  // klungorna: en ring runt mitten, de övre sist så att de ligger framför
+  const rx = W / 2, ry = Hc / 2, P = [], n = W < 12 ? 3 : W < 18 ? 5 : 6, r0 = Math.min(rx, ry) * (n < 5 ? 0.66 : 0.56);
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI * 2 * (i / n) + 0.5 + (hash2(i, seed, 3) % 10) * 0.05, r = r0 * (0.86 + (hash2(i, seed, 4) % 5) * 0.06);
+    P.push([rx + Math.cos(a) * (rx - r - 0.3), ry + Math.sin(a) * (ry - r - 0.3), r]);
   }
-  return selout(s, kind === 'birch' ? hexc('#14200c') : INK_G);
+  P.push([rx - 0.5, ry - 0.5, r0 * 1.12]);
+  P.sort((a, b) => b[1] - a[1]);
+  for (const [px, py, r] of P) for (let y = Math.floor(py - r - 1); y <= py + r + 1; y++) for (let x = Math.floor(px - r - 1); x <= px + r + 1; x++) {
+    if (x < 0 || y < 0 || x >= W || y >= Hc) continue;
+    const dx = x + 0.5 - px, dy = y + 0.5 - py, an = Math.atan2(dy, dx), nb = Math.max(5, Math.round(r * 1.7));
+    const lob = Math.abs(Math.sin((an * nb) / 2 + seed)) * (r > 4 ? 0.8 : 0.4), d = Math.hypot(dx, dy) - lob + 0.4;   // lövkanten buktar
+    if (d > r) continue;
+    const c1 = Math.hypot(dx + r * 0.2, dy + r * 0.24) - lob * 0.7, c2 = Math.hypot(dx + r * 0.32, dy + r * 0.4) - lob * 0.4;
+    let t = d > r - 0.9 && dx + dy > 0 ? 0 : c2 < r * 0.3 ? 4 : c1 < r * 0.62 ? 3 : dx + dy > r * 0.75 ? 1 : 2;
+    s.d[y * W + x] = tn[t];
+  }
+  return selout(s, kind === 'birch' ? hexc('#16281a') : INK_G, 0.5);
 }
 
 // ---------- ormbunke ----------
@@ -219,21 +214,25 @@ export function fern(seed, tn = T.fern) {
   return selout(s, INK_G, 0.5);
 }
 
-// ---------- sten (mossig eller ren) ----------
+// ---------- sten (mossig eller ren): huggen i tre plan – ljus ovansida, mellanljus vänstersida, mörk högersida ----------
 export function rock(w, h, seed, tn = T.rock, moss = true) {
-  const s = mk(w, h), cx = (w - 1) / 2, cy = (h - 1) / 2 + 0.5;
+  const s = mk(w, h), cx = (w - 1) / 2, cy = (h - 1) / 2 + 0.4, big = w > 16, k0 = 0.12 + ((seed % 3) - 1) * 0.12;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const nx = (x - cx) / (w / 2), ny = (y - cy) / (h / 2), a = Math.atan2(ny, nx);
-    const rr = 0.92 + 0.1 * Math.sin(a * 3 + seed) + 0.06 * Math.sin(a * 5 + seed * 2);
+    const rr = 0.95 + 0.07 * Math.sin(a * 3 + seed) + 0.05 * Math.sin(a * 5 + seed * 2);
     if (nx * nx + ny * ny > rr * rr) continue;
-    let L = 2.0 - (nx * 0.9 + ny * 1.3) + (rnd(x >> 1, y >> 1, seed) - 0.5) * 0.9;
-    if (ny > 0.45) L -= 0.6;
-    let c = tn[q(L, x, y, 5)];
-    if (moss && ny < -0.05 && vnoise(x, y, 2.5, seed + 4) > 0.42) c = T.moss[q(L * 0.7 - 0.2, x, y, 3)];
+    const ridge = -0.08 + (nx < k0 ? (nx - k0) * -0.18 : (nx - k0) * 0.5), split = k0 + ny * 0.22;
+    let t = ny < ridge ? (nx < k0 - 0.1 && ny < ridge - 0.22 ? 4 : 3) : nx < split ? 2 : 1;
+    if (ny > 0.62) t = Math.max(0, t - 1);
+    if (Math.abs(ny - ridge) < 1.1 / h && nx < split) t = big ? 4 : 3;                       // ljus kant mellan planen
+    if (big && nx > split && Math.abs(ny - ridge - 0.35 - nx * 0.2) < 0.7 / h) t = 0;            // en spricka
+    let c = tn[t];
+    const m = ridge - 0.12 + 0.2 * Math.sin(nx * 5 + seed * 1.7);
+    if (moss && ny < m && nx > -0.75) c = T.moss[ny < m - 0.42 && nx < 0.25 ? 2 : ny > m - 1.5 / h ? 0 : 1];
     s.d[y * w + x] = c;
   }
   s.ay = h - 1;
-  return selout(s, INK_S, 0.35);
+  return selout(s, INK_S, 0.45);
 }
 
 // ---------- stubbe ----------
@@ -254,8 +253,8 @@ export function fallenLog(len, seed) {
   const s = mk(len, 7);
   for (let y = 0; y < 7; y++) for (let x = 0; x < len - 3; x++) {
     let c = [T.trunk[2], T.trunk[2], T.trunk[1], T.trunk[1], T.trunk[0], T.trunk[0], T.trunk[0]][y];
-    if (y > 0 && rnd(x >> 1, y, seed) < 0.2) c = mulc(c, 0.8);
-    if (y < 2 && vnoise(x, y, 3, seed) > 0.55) c = T.moss[y];
+    if ((x + y * 5 + seed) % 11 < 4 && (y === 2 || y === 4)) c = T.trunk[0];
+    if (y < 2 + ((x >> 2) + seed) % 2 && Math.sin(x * 0.55 + seed) > 0.1) c = T.moss[y === 0 ? 2 : 1];
     put(s, x + 1, y, c);
   }
   for (let y = 0; y < 7; y++) for (let x = len - 5; x < len; x++) {
@@ -312,8 +311,7 @@ export function sign(num) {
   const str = String(num), w = Math.max(11, str.length * 4 + 5), h = 15, s = mk(w, h), W = T.wood;
   for (let y = 0; y < 9; y++) for (let x = 0; x < w; x++) {
     let c = y === 0 ? W[5] : y < 7 ? W[3] : W[1];
-    if (y > 0 && y < 7 && rnd(x >> 2, y, 3) < 0.25) c = W[2];
-    if (y === 3 && x > 0 && x < w - 1 && rnd(x, 7, 2) < 0.12) c = W[2];
+    if (y === 1) c = W[4]; else if (y === 6) c = W[2];
     put(s, x, y, c);
   }
   put(s, 1, 1, hexc('#8a8478')); put(s, w - 2, 1, hexc('#8a8478'));
@@ -447,7 +445,7 @@ function bigMushroom(squish) {
     const nx = (x + 0.5 - cx) / (w / 2), ny = (y + 0.5 - capH) / capH;   // ny: -1 överst … 0 vid kanten
     if (nx * nx + ny * ny > 1) continue;
     const l = -0.6 * nx - 0.8 * ny;
-    let c = l > 0.95 ? Rh : l > 0.55 ? R : l > 0.15 ? (bay(x, y) < (l - 0.15) / 0.4 ? R : Rl) : l > -0.2 ? Rl : Rd;
+    let c = l > 0.95 ? Rh : l > 0.55 ? R : l > 0.15 ? (l > 0.3 ? R : Rl) : l > -0.2 ? Rl : Rd;
     if (y >= capH - 1) c = nx > 0.3 ? Rd : Rl;
     s.d[y * w + x] = c;
   }
@@ -475,7 +473,7 @@ export function pillar(seed, sz = 1) {
   for (let y = 2; y < hgt; y++) for (let x = 0; x < w; x++) {
     let k = x < 2 ? 4 : x < 4 ? 3 : x < 7 ? 2 : 1;
     if (x === 2 || x === 5) k--;   // räfflor
-    if (hash2(x, y, seed + 31) % 11 === 0) k = Math.max(0, k - 1);
+    if ((y + seed) % 7 === 0 && x > 1) k = Math.max(0, k - 1);
     put(s, x + 2, y, tn[k]);
   }
   // bruten topp: en ojämn kant

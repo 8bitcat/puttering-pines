@@ -343,7 +343,7 @@ export function panel(c, x, y, w, h, kind = 'birch') {
   }
 }
 
-// rastrerat sken (lyser upp utan mjuk gradient)
+// sken i tre plana ringar (inget raster)
 const glows = new Map();
 export function glow(c, x, y, r, color = '#f2d34b', strength = 1) {
   r = Math.max(2, Math.round(r));
@@ -353,12 +353,12 @@ export function glow(c, x, y, r, color = '#f2d34b', strength = 1) {
     g = document.createElement('canvas'); g.width = g.height = r * 2;
     const k = g.getContext('2d'); k.fillStyle = color;
     for (let py = 0; py < r * 2; py++) for (let px = 0; px < r * 2; px++) {
-      const d = Math.hypot(px - r + 0.5, py - r + 0.5) / r;
-      if (d < 1 && dither(px, py, (1 - d) * (1 - d) * 1.25)) k.fillRect(px, py, 1, 1);
+      const d = Math.hypot(px - r + 0.5, py - r + 0.5) / r; if (d >= 1) continue;
+      k.globalAlpha = d < 0.4 ? 0.8 : d < 0.7 ? 0.42 : 0.18; k.fillRect(px, py, 1, 1);
     }
     glows.set(key, g);
   }
-  c.save(); c.globalAlpha = 0.22 * strength; c.globalCompositeOperation = 'lighter'; c.drawImage(g, Math.round(x - r), Math.round(y - r)); c.restore();
+  c.save(); c.globalAlpha = Math.min(1, 0.22 * strength); c.globalCompositeOperation = 'lighter'; c.drawImage(g, Math.round(x - r), Math.round(y - r)); c.restore();
 }
 
 // ---------- bollarna: utseende (spelaren väljer i boden) ----------
