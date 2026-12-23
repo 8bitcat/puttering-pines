@@ -55,13 +55,33 @@ for (const [ch, def] of Object.entries(G)) {
 }
 const SPACE = 3;
 const atlases = new Map();
-function atlas(color) {
-  let a = atlases.get(color);
+// Scale2x: dubblar en form och rundar hörnen, så att stor text har samma bildpunkt som resten av spelet
+function dubbla(m) {
+  const h = m.length, w = m[0].length, at = (x, y) => (y >= 0 && y < h && x >= 0 && x < w ? m[y][x] : 0), out = [];
+  for (let y = 0; y < h; y++) {
+    const a = [], b = [];
+    for (let x = 0; x < w; x++) {
+      const p = at(x, y), n = at(x, y - 1), s = at(x, y + 1), v = at(x - 1, y), o = at(x + 1, y);
+      a.push(v === n && v !== s && n !== o ? n : p, n === o && n !== v && o !== s ? o : p);
+      b.push(s === v && s !== o && v !== n ? v : p, o === s && o !== n && s !== v ? s : p);
+    }
+    out.push(a, b);
+  }
+  return out;
+}
+function atlas(color, scale = 1) {
+  const key = color + scale;
+  let a = atlases.get(key);
   if (a) return a;
-  a = document.createElement('canvas'); a.width = atlasW; a.height = ROWS;
+  a = document.createElement('canvas'); a.width = atlasW * scale; a.height = ROWS * scale;
   const c = a.getContext('2d'); c.fillStyle = color;
-  for (const g of Object.values(glyphs)) g.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] === '#') c.fillRect(g.x + x, y, 1, 1); });
-  atlases.set(color, a);
+  for (const g of Object.values(glyphs)) {
+    let m = Array.from({ length: ROWS }, (_, y) => Array.from({ length: g.w }, (_, x) => (g.rows[y]?.[x] === '#' ? 1 : 0))), k = 1;
+    while (k * 2 <= scale && g !== glyphs['+']) { m = dubbla(m); k *= 2; }
+    const s = scale / k;
+    m.forEach((r, y) => r.forEach((v, x) => { if (v) c.fillRect(g.x * scale + x * s, y * s, s, s); }));
+  }
+  atlases.set(key, a);
   return a;
 }
 export const LINE = 11;
@@ -73,11 +93,11 @@ export function textW(s, scale = 1) {
   return Math.max(0, w - 1) * scale;
 }
 function raw(c, s, x, y, color, scale) {
-  const a = atlas(color);
+  const a = atlas(color, scale);
   for (const ch of String(s)) {
     if (ch === ' ') { x += SPACE * scale; continue; }
     const g = glyphs[ch] || glyphs['?'];
-    c.drawImage(a, g.x, 0, g.w, ROWS, x, y, g.w * scale, ROWS * scale);
+    c.drawImage(a, g.x * scale, 0, g.w * scale, ROWS * scale, x, y, g.w * scale, ROWS * scale);
     x += (g.w + 1) * scale;
   }
 }

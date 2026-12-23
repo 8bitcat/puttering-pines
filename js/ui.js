@@ -80,12 +80,9 @@ function plaque(c, x, y, w, h, K, down) {
   rect(c, x + 1, top, w - 2, y + h - top, K.o); rect(c, x, top + 1, w, y + h - top - 2, K.o);
   const fx = x + 1, fy = top + 1, fw = w - 2, fh = y + h - 1 - fy;   // insidan
   rect(c, fx, fy, fw, fh, down ? K.low : K.face);
-  // nedre delen lite mörkare, med rastrerad övergång
-  const band = Math.max(2, Math.round((fh - lip) * 0.36)), by = fy + fh - lip - band;
-  if (!down) {
-    rect(c, fx, by + 1, fw, band - 1, K.low);
-    c.fillStyle = K.low; for (let i = fx + (by & 1); i < fx + fw; i += 2) c.fillRect(i, by, 1, 1);
-  }
+  // nedre delen lite mörkare, i ett eget plan
+  const band = Math.max(2, Math.round((fh - lip) * 0.34)), by = fy + fh - lip - band;
+  if (!down) { rect(c, fx, by, fw, band, K.low); rect(c, fx + 1, by - 1, 3, 1, K.low); rect(c, fx + fw - 4, by - 1, 3, 1, K.low); }
   rect(c, fx, fy + fh - lip, fw, lip, K.lip);
   // ljus överkant och vänsterkant, rundade inre hörn
   rect(c, fx + 1, fy, fw - 2, 1, down ? K.face : K.hi); rect(c, fx, fy + 1, 1, fh - lip - 2, down ? K.face : mixc(K.face, K.hi, 0.5));
@@ -95,8 +92,10 @@ function plaque(c, x, y, w, h, K, down) {
 }
 function dot(c, x, y) {
   const p = Math.floor(now() * 3) % 2;
-  rrect(c, x, y, 7, 7, PAL.pn4); rect(c, x + 1, y + 1, 5, 5, p ? PAL.rd1 : PAL.rd2);
-  rect(c, x + 1, y + 2, 1, 2, PAL.rd0); rect(c, x + 2, y + 1, 2, 1, p ? PAL.white : PAL.rd0);
+  const o = PAL.rd3, a = p ? '#f0705a' : PAL.rd1;
+  rect(c, x + 2, y, 3, 7, o); rect(c, x, y + 2, 7, 3, o); rect(c, x + 1, y + 1, 5, 5, o);
+  rect(c, x + 2, y + 1, 3, 5, a); rect(c, x + 1, y + 2, 5, 3, a); rect(c, x + 2, y + 5, 3, 1, PAL.rd2); rect(c, x + 5, y + 3, 1, 2, PAL.rd2);
+  rect(c, x + 2, y + 2, 2, 1, PAL.cr0);
 }
 export function button(c, x, y, w, h, label, fn, o = {}) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
@@ -112,7 +111,7 @@ export function button(c, x, y, w, h, label, fn, o = {}) {
   if (scale > 1 && textW(label, scale) > w - 6) scale = 1;
   const iw = ic ? (label ? 18 : 14) : 0, tw = textW(label, scale) + iw;
   const tx = x + Math.round((w - tw) / 2), ty = f.y + Math.round((f.h - 7 * scale) / 2);
-  if (ic) icon(c, ic, tx - 1 + (label ? 1 : 0), f.y + Math.round((f.h - 14) / 2) - 1);
+  if (ic) icon(c, ic, tx - (label ? 0 : 1), f.y + Math.round((f.h - 16) / 2));
   const col = o.disabled ? PAL.cr4 : K.ink;
   text(c, label, tx + iw, ty, { color: col, scale, shadow: o.disabled ? null : K.sh });
   if (o.dot) dot(c, x + w - 5, y - 3);
@@ -173,9 +172,6 @@ export function modal(c, w, h, title, onClose, kind = 'birch') {
     fillPat(c, 'birch', x + 4, y + 4, w - 8, h - 8);
     // åldrad kant: lite mörkare innerst mot ramen
     rect(c, x + 4, y + 4, w - 8, 1, PAL.pa3); rect(c, x + 4, y + 5, 1, h - 9, PAL.pa2); rect(c, x + w - 5, y + 5, 1, h - 9, PAL.pa2); rect(c, x + 5, y + h - 5, w - 10, 1, PAL.pa2);
-    c.fillStyle = PAL.pa2;
-    for (let i = x + 5; i < x + w - 5; i += 2) { c.fillRect(i + ((y >> 0) & 1), y + 5, 1, 1); c.fillRect(i + 1, y + h - 6, 1, 1); }
-    for (let j = y + 6; j < y + h - 6; j += 2) { c.fillRect(x + 5, j, 1, 1); c.fillRect(x + w - 6, j + 1, 1, 1); }
     bracket(c, x, y, 1, 1); bracket(c, x + w - 1, y, -1, 1); bracket(c, x, y + h - 1, 1, -1); bracket(c, x + w - 1, y + h - 1, -1, -1);
   } else panel(c, x, y, w, h, kind);
   if (title) {

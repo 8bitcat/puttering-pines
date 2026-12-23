@@ -120,9 +120,9 @@ export function registerParty(M) {
     for (let i = 0; i < n; i++) {
       const s = SPELARE[i], lead = vinnare.includes(i) && done > 0;
       rect(c, r.x, y - 2, r.w, 15, lead ? 'rgba(242,211,75,0.28)' : i % 2 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.12)');
-      drawBall(c, r.x + 5, y + 4, s.skin, 1, 1);
-      text(c, String(i + 1), r.x + 12, y + 1, { color: s.ink });
-      if (lead) text(c, '★', r.x + 22, y + 1, { color: PAL.au2 });
+      drawBall(c, r.x + 6, y + 5, s.skin, 1, 2);
+      text(c, String(i + 1), r.x + 15, y + 1, { color: s.ink });
+      if (lead) text(c, '★', r.x + 23, y + 1, { color: PAL.au2 });
       P.holes.forEach((h, k) => {
         const v = P.score[i][k]; if (v == null) return;
         const col = v === 1 ? '#c46a2b' : v < h.par ? PAL.gr0 : v === h.par ? PAL.for1 : PAL.rd2;

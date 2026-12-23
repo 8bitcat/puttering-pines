@@ -74,7 +74,7 @@ function tuft(g, x, y, dk, lt) { px(g, x, y, dk); px(g, x + 2, y, dk); px(g, x +
 // =====================================================================================================
 // Startskärmen
 // =====================================================================================================
-// kvällshimlen: tätare stopp (mellantoner) så att ditheringen blir mjuk och inte rutig
+// kvällshimlen: tonerna uppifrån och ner (vgrad gör plana band av dem)
 const SKY = [[0, '#1c2348'], [0.25, '#37305e'], [0.45, '#6a3f6e'], [0.62, '#a95070'], [0.77, '#e0745c'], [0.9, '#f8a860'], [1, '#ffdf96']];
 let homeCache = null;
 function homeLayout(o) {
@@ -428,7 +428,7 @@ export function drawLogo(c, lx, ly, lw, lh, t) {
     const pl = r < half ? 0 : 1, rr = pl ? r - half : r, ph = pl ? ih - half : half;
     let col = rr === 0 ? '#e09a58' : rr === ph - 1 ? '#8a4a22' : '#c06c32';
     rect(c, ix, iy + r, iw, 1, col);
-    if (rr > 0 && rr < ph - 1) for (let i = 0; i < iw; i += 2) { const h = hash2(i, r + pl * 40, 17); if (h % 9 === 0) rect(c, ix + i, iy + r, 2 + (h % 5), 1, '#a85a28'); else if (h % 23 === 0) rect(c, ix + i, iy + r, 3, 1, '#d4844a'); }
+    if (rr > 2 && rr < ph - 2 && rr % 4 === 1) for (let i = 4 + (hash2(r, pl, 17) % 30); i < iw - 30; i += 46 + (hash2(i, r, 3) % 30)) { const n = 14 + (hash2(i, r, 5) % 14); rect(c, ix + i, iy + r, n, 1, '#a85a2c'); rect(c, ix + i + n, iy + r + 1, 5, 1, '#a85a2c'); }
   }
   // kvisthål
   for (const [kx, ky] of [[ix + 12, iy + 7], [ix + iw - 26, iy + ih - 6]]) { rect(c, kx, ky, 3, 2, '#8a4a22'); rect(c, kx + 1, ky, 1, 1, '#5a2c12'); }
@@ -442,25 +442,28 @@ export function drawLogo(c, lx, ly, lw, lh, t) {
   drawGold(c, 'MINI GOLF', lx + lw / 2, y + 26, 2, ['#ffffff', '#f6f8e6', '#eef0d8', '#e0e4c4', '#cfd9ae', '#b8c494'], '#4a220e');
   // granris med kottar i hörnen, mossa längs överkanten
   sprig(c, lx - 2, y - 1, 1, t); sprig(c, lx + lw + 1, y - 1, -1, t);
-  for (let i = 0; i < lw - 8; i++) { const h = hash2(i, 4, 50); if (h % 3 === 0) rect(c, lx + 4 + i, y - 1, 1, 1, h % 2 ? PAL.gr2 : PAL.gr3); if (h % 7 === 0) rect(c, lx + 4 + i, y - 2, 1, 1, PAL.gr3); }
+  for (const [k, n] of [[0.2, 14], [0.42, 9], [0.62, 16], [0.8, 8]]) { const mx = lx + Math.round(lw * k); rect(c, mx, y - 1, n, 2, PAL.gr0); rect(c, mx + 1, y - 2, n - 3, 2, PAL.gr1); rect(c, mx + 2, y - 2, Math.floor(n / 3), 1, PAL.gr3); rect(c, mx + n - 5, y + 1, 2, 1, PAL.gr0); }
   // emblem: kotte till vänster, flagga i hål till höger
   cone(c, lx + 16, y + 17);
   miniFlag(c, lx + lw - 24, y + 14, t);
 }
 function sprig(c, x, y, d, t) {
+  // kvisten: barren sitter i klungor, ljusa överst och mörka under
   for (let i = 0; i < 18; i++) {
-    const bx = x + d * i, by = y + Math.round(i * 0.35);
+    const bx = x + d * i, by = y + Math.round(i * 0.35), k = i % 4;
+    rect(c, bx, by - 1 - (k === 1 ? 2 : k === 2 ? 1 : 0), 1, 2 + (k === 1 ? 1 : 0), k === 1 ? PAL.gr2 : PAL.gr0);
+    rect(c, bx, by + 1, 1, k === 3 ? 3 : 2, PAL.for4);
+    if (k === 1) rect(c, bx, by - 3, 1, 1, PAL.gr3);
     rect(c, bx, by, 1, 1, '#5a3a1e');
-    if (i % 2 === 0) for (let k = 1; k <= 3; k++) { rect(c, bx + d * k * 0.5, by - k, 1, 1, k === 3 ? PAL.gr3 : PAL.gr0); rect(c, bx + d * k * 0.5, by + k, 1, 1, k === 3 ? PAL.gr2 : PAL.for3); }
   }
   const sw = Math.round(Math.sin(t * 1.6) * 0.6);
   cone(c, x + d * 6 - 2 + sw, y + 4, true);
 }
 function cone(c, x, y, small = false) {
-  const rows = small ? ['.kk.', 'kOok', 'koOk', 'kOok', '.kk.'] : ['..kk..', '.kOOk.', 'kOoOok', 'koOoOk', 'kOoOok', '.koOk.', '..kk..'];
-  const P = { k: '#3a1a0a', O: PAL.wd1, o: PAL.wd0 };
+  const rows = small ? ['.kk.', 'khdk', 'kbhk', 'kdbk', '.kk.'] : ['..kkkk..', '.khhbdk.', 'khdbbddk', 'kbbhdbdk', 'khdbbddk', 'kbbhdbdk', '.kdbbdk.', '.kbhddk.', '..kddk..', '...kk...'];
+  const P = { k: '#3a1a0a', h: '#e0ac70', b: '#a8743e', d: '#7a4c2a' };
   rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (P[r[i]]) rect(c, x + i, y + j, 1, 1, P[r[i]]); });
-  if (!small) { rect(c, x + 2, y - 2, 2, 2, PAL.gr0); rect(c, x + 3, y - 3, 1, 1, PAL.gr3); }
+  if (!small) { rect(c, x + 3, y - 2, 2, 2, '#7a4c2a'); rect(c, x + 5, y - 2, 3, 1, PAL.gr2); rect(c, x + 6, y - 3, 3, 1, PAL.gr3); }
 }
 function miniFlag(c, x, y, t) {
   ellipse(c, x + 4, y + 13, 6, 2, (nx, ny) => (ny < -0.2 ? PAL.gr3 : PAL.gr1));
@@ -532,7 +535,10 @@ function scaffold(g, w, h) {
 const FAR = { dk: '#3a6a48', md: '#467a52', lt: '#52885a' };
 const MID = { dk: '#1f4a2a', md: '#2a5e32', lt: '#3a743c', trunk: '#4a2e1a' };
 const NEAR = { dk: '#173a22', md: '#21502a', lt: '#2f6a32', trunk: '#3d2414', rim: '#8ac060' };
-function ground(g, w, h, y0, top = '#5a9a44', bot = '#4a8638') { vgrad(g, 0, y0, w, h - y0, [[0, top], [1, bot]]); for (let i = 0; i < w * 1.4; i++) { const hh = hash2(i, y0, 7), x = hh % w, y = y0 + 2 + ((hh >>> 9) % Math.max(2, h - y0 - 2)); if (hh % 3 === 0) tuft(g, x, y, '#3a6e30', '#7ab856'); else px(g, x, y, hh % 2 ? '#68a84a' : '#447e36'); } }
+function ground(g, w, h, y0, top = '#74b452', bot = '#4c8c3e') {
+  vgrad(g, 0, y0, w, h - y0, [[0, top], [1, bot]], 9);
+  for (let i = 0; i < Math.round(w * h / 420); i++) { const hh = hash2(i, y0, 7); tuft(g, hh % w, y0 + 4 + ((hh >>> 9) % Math.max(2, h - y0 - 5)), '#3c7836', '#92cc62'); }
+}
 function treeline(g, w, base, C, hmin, hmax, step, seed) { for (let x = -3, i = 0; x < w + 4; i++) { const hh = hash2(i, seed, 2); pine(g, x, base + (hh >>> 8) % 2, hmin + (hh % (hmax - hmin + 1)), C, seed + i); x += step + (hh >>> 4) % 3; } }
 const VIG = {
   meadow(g, w, h) {
@@ -563,8 +569,7 @@ const VIG = {
       const cx = cxAt(y), hw = wAt(y);
       for (let x = Math.floor(cx - hw - 1); x <= Math.ceil(cx + hw + 1); x++) {
         const u = (x - cx) / hw;
-        let col = Math.abs(u) > 1 ? '#8a6a3a' : u < -0.6 ? PAL.wa3 : u > 0.6 ? PAL.wa3 : (hash2(x, y, 3) % 7 === 0 ? PAL.wa1 : PAL.wa2);
-        if (Math.abs(u) > 1 && Math.abs(u) < 1.4 && y % 2) col = '#c9a860';
+        let col = Math.abs(u) > 1 ? (u < 0 ? '#5a4a34' : '#c9a868') : u < -0.6 ? PAL.wa3 : u > 0.6 ? PAL.wa3 : (u < -0.25 ? PAL.wa2 : u < 0.05 ? PAL.wa1 : PAL.wa2);
         px(g, x, y, col);
       }
     }
@@ -588,11 +593,9 @@ const VIG = {
     for (let x = 0; x < w; x++) {
       const top = Math.round(8 + Math.sin(x * 0.09) * 3 + Math.abs(x - w / 2) * 0.12);
       for (let y = top; y < h; y++) {
-        const band = Math.floor((y + Math.sin(x * 0.2) * 2) / 5) % 3, l = -0.4 * ((x - w / 2) / w) - 0.6 * ((y - top) / h);
-        let col = band === 0 ? PAL.st1 : band === 1 ? PAL.st2 : '#8a8676';
-        if (l > 0.12) col = band === 0 ? PAL.st0 : PAL.st1;
-        if (hash2(x, y, 4) % 11 === 0) col = PAL.st3;
-        px(g, x, y, col);
+        // snedställda block: varje block har ljus ovansida, ljus vänstersida och mörk fog
+        const r = Math.floor((y - 2) / 9), bw = 13, xx = x + (r & 1) * 6 + (hash2(r, 3, 4) % 5), bx = ((xx % bw) + bw) % bw, yy = (y - 2) - r * 9, kant = 1 + (hash2(Math.floor(xx / bw), r, 6) % 2);
+        px(g, x, y, yy === 8 || bx === 0 ? PAL.st3 : yy <= kant ? PAL.st0 : bx <= 3 && yy < 7 ? PAL.st1 : bx > 9 || yy > 6 ? '#6c6a66' : '#8e8a7e');
       }
       for (let k = 0; k < 2 + (hash2(x, 1, 1) % 2); k++) px(g, x, top + k, k ? PAL.gr0 : PAL.gr2);
     }
@@ -626,12 +629,15 @@ const VIG = {
     for (const xx of [ex - 9, ex + ew + 7]) { rect(g, xx, ey + 4, 1, eh - 4, PAL.wd3); rect(g, xx - 1, ey + 2, 3, 3, broken ? PAL.st2 : '#ffd870'); px(g, xx, ey + 3, broken ? PAL.st3 : '#fff6c8'); }
   },
   ruins(g, w, h, broken) {
-    vgrad(g, 0, 0, w, 26, [[0, '#f4c47a'], [0.6, '#f8dc9c'], [1, '#e8eec0']]);
+    vgrad(g, 0, 0, w, 26, [[0, '#f0a878'], [0.6, '#f8cc90'], [1, '#fdeab8']]);
+    ellipse(g, 26, 14, 7, 7, () => '#fff4cc');
     treeline(g, w, 26, FAR, 5, 9, 4, 11);
     ground(g, w, h, 26, '#6aa648', '#4a8a3a');
     const col = (x, base, ht, cap = true) => {
       rect(g, x + 1, base - 1, 9, 2, 'rgba(8,16,10,0.3)');
-      for (let y = base - ht; y < base; y++) { rect(g, x, y, 8, 1, PAL.st1); px(g, x, y, PAL.st0); px(g, x + 1, y, PAL.st0); px(g, x + 6, y, PAL.st2); px(g, x + 7, y, PAL.st3); if (y % 5 === 0) rect(g, x + 2, y, 4, 1, PAL.st2); }
+      rect(g, x, base - ht, 8, ht, PAL.st1); rect(g, x, base - ht, 2, ht, PAL.st0); rect(g, x + 3, base - ht, 1, ht, PAL.st2); rect(g, x + 5, base - ht, 1, ht, PAL.st2); rect(g, x + 6, base - ht, 2, ht, '#6c6a72');
+      for (let y = base - 9; y > base - ht + 2; y -= 11) rect(g, x, y, 8, 1, PAL.st3);
+      rect(g, x - 1, base - 3, 10, 3, PAL.st1); rect(g, x - 1, base - 3, 10, 1, PAL.st0); rect(g, x + 6, base - 3, 3, 3, '#6c6a72');
       if (cap) { rect(g, x - 1, base - ht - 3, 10, 3, PAL.st1); rect(g, x - 1, base - ht - 3, 10, 1, PAL.st0); rect(g, x - 1, base - ht - 1, 10, 1, PAL.st2); }
       for (let i = 0; i < 6; i++) { const hh = hash2(x, i, 3); px(g, x + (hh % 8), base - ht - (cap ? 3 : 0) + (hh >>> 4) % 3, hh % 2 ? PAL.gr2 : PAL.gr0); }
       for (let i = 0; i < ht; i += 2) if (hash2(x, i, 9) % 3 === 0) px(g, x + (i % 3 ? 7 : 0), base - ht + i, PAL.gr0);
@@ -672,10 +678,20 @@ const VIG = {
   },
   peak(g, w, h, broken) {
     vgrad(g, 0, 0, w, 34, [[0, '#5a8ac4'], [1, '#d4e6f2']]);
-    const mtn = (cx, top, sp, base, c1, c2) => { for (let x = 0; x < w; x++) { const y0 = Math.round(top + Math.abs(x - cx) * sp); for (let y = y0; y < base; y++) px(g, x, y, y < y0 + 5 + (hash2(x, 1, 2) % 2) ? PAL.white : x < cx ? c1 : c2); } };
-    mtn(20, 10, 0.9, h, '#7a8aa8', '#5a6a88');
-    mtn(52, 4, 1.1, h, '#8a9ab4', '#62708e');
-    rect(g, 52, -2, 1, 7, PAL.wd3); rect(g, 53, -2, 4, 2, PAL.rd1);
+    for (const [cx, cy, cw] of [[6, 8, 16], [34, 5, 12]]) { rect(g, cx, cy, cw, 2, '#f4fafc'); rect(g, cx + 3, cy - 1, cw - 7, 1, '#f4fafc'); rect(g, cx + 1, cy + 2, cw - 3, 1, '#bcd4ea'); }
+    // bergen: solsida till vänster, skuggsida till höger, snöhätta med tänder och en ås som bryter ytan
+    const mtn = (cx, top, sp, c, sno) => {
+      for (let x = 0; x < w; x++) {
+        const d = x - cx, y0 = Math.round(top + Math.abs(d) * sp + (hash2(x >> 2, cx, 1) % 3) * (Math.abs(d) > 3 ? 1 : 0));
+        for (let y = y0; y < h; y++) {
+          const as = cx + (y - top) * 0.28 + ((y >> 2) & 1), ljus = x < as, kant = sno + ((x * 7 + (x >> 1) * 5) % 6);
+          px(g, x, y, y - top < kant ? (ljus ? '#fbfdfd' : '#c0d4ec') : ljus ? (x < cx - (y - top) * 0.45 ? c[1] : c[0]) : x > as + (y - top) * 0.4 ? c[3] : c[2]);
+        }
+      }
+    };
+    mtn(16, 14, 1.0, ['#9aa8cc', '#8494bc', '#6a78a4', '#5c6a96'], 11);
+    mtn(48, 6, 1.0, ['#a8a4c0', '#928eb0', '#6e6a94', '#5e5a86'], 17);
+    rect(g, 48, 0, 1, 7, PAL.wd3); rect(g, 49, 0, 5, 3, PAL.rd1); rect(g, 49, 0, 5, 1, PAL.rd0);
     veil(g, 0, 30, w, 10, '#e8f0f8', (p) => 0.5 * (1 - p));
     treeline(g, w, h - 6, { dk: '#1f4a3a', md: '#2a5e46', lt: '#3a7452', snow: '#f0f6fa' }, 10, 18, 6, 15);
     vgrad(g, 0, h - 6, w, 6, [[0, '#e8f0f4'], [1, '#c8d8e4']]);

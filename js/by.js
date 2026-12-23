@@ -111,7 +111,7 @@ const ART = {
     g.fill(2, 0, 10, 1, PAL.rd2); g.fill(1, 1, 12, 1, PAL.rd1); g.fill(0, 2, 14, 1, PAL.rd2); g.fill(1, 1, 3, 1, PAL.rd0);   // tak
     g.fill(1, 3, 1, 8, PAL.wd2); g.fill(12, 3, 1, 8, PAL.wd3); g.fill(2, 4, 10, 1, PAL.wd2);                                    // stolpar + vev
     g.fill(7, 5, 1, 3, PAL.wd4); g.fill(6, 8, 3, 2, PAL.st2); g.set(6, 8, PAL.st1);                                               // rep + hink
-    g.ell(7, 13.5, 7, 3.5, (nx, ny, x, y) => { if (ny < -0.3 && Math.abs(nx) < 0.7) return ny < -0.6 ? PAL.st3 : PAL.wa4; const j = (x + (y % 2) * 2) % 4 === 0; return j ? PAL.st3 : nx < -0.3 ? PAL.st0 : ny > 0.5 ? PAL.st2 : PAL.st1; });
+    g.ell(7, 13.5, 7, 3.5, (nx, ny, x, y) => { if (ny < -0.3 && Math.abs(nx) < 0.7) return ny < -0.6 ? PAL.st3 : PAL.wa4; const j = (x + (y >> 1) % 2 * 2) % 5 === 0 || y === 14; return j ? PAL.st3 : nx < -0.3 ? PAL.st0 : ny > 0.5 ? PAL.st2 : PAL.st1; });
   }) }),
   svamphus: () => ({ im: spr(20, 23, (g) => {
     g.fill(4, 9, 12, 13, PAL.cr1); g.fill(13, 9, 3, 13, PAL.cr2); g.fill(4, 9, 1, 13, PAL.cr0); g.fill(4, 22, 12, 1, PAL.cr3);   // fot/vägg
@@ -138,7 +138,7 @@ const ART = {
   }), lights: [[13, 10, 8]], smoke: [14, 0] }),
   ekollon: () => ({ im: spr(16, 21, (g) => {
     g.ell(8, 13, 7, 8, (nx, ny) => (ny < -0.45 ? null : nx < -0.45 ? PAL.wd0 : nx > 0.45 ? PAL.wd2 : PAL.wd1));
-    g.ell(8, 6, 8, 5, (nx, ny, x, y) => (ny > 0.5 ? null : (x + y) % 3 === 0 ? PAL.wd4 : nx < -0.3 && ny < 0 ? PAL.wd2 : PAL.wd3));
+    g.ell(8, 6, 8, 5, (nx, ny, x, y) => (ny > 0.5 ? null : y % 3 === 0 || (x + (Math.floor(y / 3) & 1) * 2) % 4 === 0 ? PAL.wd4 : nx < -0.3 && ny < 0 ? PAL.wd2 : PAL.wd3));
     g.fill(7, 0, 2, 2, PAL.wd3); g.set(8, 0, PAL.wd2);
     g.fill(6, 15, 4, 6, PAL.wd4); g.fill(7, 14, 2, 1, PAL.wd4); g.set(9, 17, PAL.au2);
     g.fill(10, 10, 2, 2, WIN); g.set(10, 10, WIN2);

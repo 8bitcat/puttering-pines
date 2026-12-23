@@ -3,7 +3,7 @@
 // vänster) och en 1 px sel-out-kontur: en mörkare ton av grannfärgen, som i Cafe Tycoon (js/cafe-art.js outlined()).
 // Startskärmens stora banvakt och besökarna ritas här också (figGrid, 20×40, 2026-12-19 i stället för den kopierade figurmotorn).
 // Allt cachas som små canvas per utseende och bildruta.
-import { PAL, rect, hash2, dither } from './gfx.js';
+import { PAL, rect, hash2 } from './gfx.js';
 
 // ---------- färger som heltal 0xRRGGBB ----------
 const css = (c) => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
@@ -76,17 +76,14 @@ function mossGrid(kind, bi, frame) {
     }
     const l = -0.5 * nx - 0.85 * ny;
     let c;
-    if (l > 0.55) c = B.hi;
-    else if (l > 0.32) c = dither(x, y, (l - 0.32) / 0.23) ? B.hi : B.base;
-    else if (l > -0.3) c = B.base;
-    else if (l > -0.52) c = dither(x, y, (l + 0.52) / 0.22) ? B.base : B.lo;
+    if (l > 0.5) c = B.hi;
+    else if (l > -0.36) c = B.base;
     else c = B.lo;
     if (r2 > 0.72 && ny > 0.45) c = B.dk;
-    const h = hash2(x, y, 7 + seed);
-    if (c === B.base && h % 6 === 0) c = B.sp;
-    else if (c === B.lo && h % 5 === 0) c = B.base;
     gset(G, x, y, c);
   }
+  // mossfjun: några korta strån i två toner, alltid på samma ställen
+  for (const [x, y] of [[3, 13], [9, 7 + (seed % 2)], [11, 12]]) if (gget(G, x, y) === B.base) { gset(G, x, y, B.sp); gset(G, x + 1, y, B.sp); }
   const top = Math.round(cy - ry);
   // fötterna (små rötter)
   for (const fx of [3, 9]) { gset(G, fx, 16, FOOT); gset(G, fx + 1, 16, FOOT2); }
@@ -280,7 +277,8 @@ export function drawRanger(c, bx, by, aim, t, z = 1) {
 // view: 'side' (mot höger, speglas för vänster) | 'front' | 'back'. frame: 0 står · 1 och 2 kliv · 3 mellansteg.
 // hold: armen fram mot putterns grepp (rutan 12,23).
 // =====================================================================================================
-const ramp = (c) => [mul(c, 1.16), c, mul(c, 0.8), mul(c, 0.62)];
+// ljuset drar mot gult och skuggan mot blåviolett
+const ramp = (c) => [mix(c, 0xfff0b4, 0.3), c, mix(c, 0x3a2450, 0.28), mix(c, 0x2a1a40, 0.52)];
 function box(G, x0, y0, w, h, c, edge = true) {
   const R = ramp(c);
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
@@ -291,6 +289,16 @@ function box(G, x0, y0, w, h, c, edge = true) {
     gset(G, x, y, R[k]);
   }
 }
+// överkroppen: axlarna rundade, midjan lite smalare, ljus kant uppe till vänster och veck vid armen
+function bal(G, x0, y0, w, h, c) {
+  const R = ramp(c);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if ((y === 0 && (x === 0 || x === w - 1)) || (y > h - 4 && y < h - 1 && x === w - 1)) continue;
+    gset(G, x0 + x, y0 + y, R[(y === 0 && x < w - 2) || (x === 0 && y < h - 3) ? 0 : x >= w - 2 || y === h - 1 ? (x === w - 1 && y > 3 ? 3 : 2) : 1]);
+  }
+  gset(G, x0 + 2, y0 + h - 3, R[2]); gset(G, x0 + 3, y0 + h - 4, R[2]);
+}
+function sko(G, x0, y0, w, c) { const R = ramp(c); for (let x = 0; x < w; x++) { if (x < w - 1) gset(G, x0 + x, y0, R[x === 0 ? 0 : 1]); gset(G, x0 + x, y0 + 1, R[x > w - 3 ? 2 : 1]); gset(G, x0 + x, y0 + 2, R[3]); } }
 function limb(G, x0, y0, x1, y1, w, c) {
   const n = Math.max(1, Math.abs(y1 - y0)), R = ramp(c);
   for (let i = 0; i <= n; i++) {
@@ -345,11 +353,11 @@ function figGrid(L, view, frame, hold, blink) {
   if (view === 'side') {
     // bortre benet och armen (mörkare), sedan kroppen, sedan närmre benet och armen
     limb(G, 9, 27 + bob, 9 - 2 * s, 36, 3, mul(L.pants, 0.78));
-    box(G, 8 - 2 * s, 37, 5, 3, mul(L.shoes, 0.8), false);
+    sko(G, 8 - 2 * s, 37, 5, mul(L.shoes, 0.8));
     if (!hold) limb(G, 9, 18 + bob, 9 + 2 * s, 25 + bob, 2, mul(shirt, 0.72));
     limb(G, 8, 27 + bob, 8 + 2 * s, 36, 3, L.pants);
-    box(G, 8 + 2 * s, 37, 5, 3, L.shoes);
-    box(G, 6, 16 + bob, 8, 11, top);
+    sko(G, 8 + 2 * s, 37, 5, L.shoes);
+    bal(G, 6, 16 + bob, 8, 11, top);
     box(G, 6, 26 + bob, 8, 2, mul(L.pants, 0.7), false);                       // bältet
     if (L.vest) { gset(G, 12, 16 + bob, shirt); gset(G, 12, 17 + bob, shirt); gset(G, 13, 16 + bob, mul(shirt, 0.8)); }
     box(G, 8, 14 + bob, 3, 2, mul(L.skin, 0.82), false);                           // halsen
@@ -359,8 +367,8 @@ function figGrid(L, view, frame, hold, blink) {
   } else {
     const up = (k) => (s === k ? 1 : 0);
     limb(G, 6, 27 + bob, 6, 36 - up(1), 3, L.pants); limb(G, 11, 27 + bob, 11, 36 - up(-1), 3, mul(L.pants, 0.86));
-    box(G, 5, 37 - up(1), 4, 3, L.shoes); box(G, 11, 37 - up(-1), 4, 3, mul(L.shoes, 0.86));
-    box(G, 4, 16 + bob, 12, 11, top);
+    sko(G, 5, 37 - up(1), 4, L.shoes); sko(G, 11, 37 - up(-1), 4, mul(L.shoes, 0.86));
+    bal(G, 4, 16 + bob, 12, 11, top);
     box(G, 4, 26 + bob, 12, 2, mul(L.pants, 0.7), false);
     if (L.vest && view === 'front') for (let y = 16 + bob; y < 26 + bob; y++) { gset(G, 9, y, mul(shirt, 1.1)); gset(G, 10, y, shirt); }
     limb(G, 2, 17 + bob, 2, 24 + bob + (s > 0 ? -1 : 0), 2, shirt); box(G, 2, 25 + bob + (s > 0 ? -1 : 0), 2, 2, L.skin, false);
@@ -379,7 +387,7 @@ function drawFig(c, fx, fy, im) {
   rect(c, fx - 7, fy - 1, 15, 2, PAL.shadow); rect(c, fx - 5, fy + 1, 11, 1, PAL.shadow);
   c.drawImage(im, Math.round(fx) - 11, Math.round(fy) - 41);
 }
-export const RANGER_LOOK = { skin: 0xf0c6a0, hair: 0x6b4226, style: 'short', cap: 0x3f6b35, shirt: 0xe6d08e, vest: 0xd06a28, pants: 0x5e4a30, shoes: 0x2e2218 };
+export const RANGER_LOOK = { skin: 0xf0c6a0, hair: 0x6b4226, style: 'short', cap: 0x3f6b35, shirt: 0xe6d08e, vest: 0xd06a28, pants: 0x5e4a30, shoes: 0x5a3a26 };
 // (fx, fy) = fötterna. swing: -1 (bakåt) … 0 (vid bollen) … 1 (genomsvingen). Putterns huvud hamnar vid (fx + 9, fy - 1).
 export function drawRangerBig(c, fx, fy, swing = 0, t = 0) {
   drawFig(c, fx, fy, figSprite(RANGER_LOOK, 'ranger', 'side', 0, true, (t % 3.7) < 0.12));
@@ -394,7 +402,7 @@ export function drawRangerBig(c, fx, fy, swing = 0, t = 0) {
 }
 // parkens besökare: några fasta utseenden i parkens varma färger
 const VISITORS = [
-  { skin: 0xe8b48c, hair: 0x2a1c1e, style: 'long', cap: null, shirt: 0x4a95b2, vest: null, pants: 0x36352f, shoes: 0x643117 },
+  { skin: 0xe8b48c, hair: 0x2a1c1e, style: 'long', cap: null, shirt: 0x4a95b2, vest: null, pants: 0x4a4a62, shoes: 0x643117 },
   { skin: 0xc99070, hair: 0x9c6a16, style: 'short', cap: null, shirt: 0xa8342a, vest: 0xe6cd88, pants: 0x2f4b2a, shoes: 0x3d1d0e },
   { skin: 0xf0c6a0, hair: 0xd9a32a, style: 'long', cap: 0xe0563f, shirt: 0x76b453, vest: null, pants: 0x53524b, shoes: 0x2e2218 },
 ];

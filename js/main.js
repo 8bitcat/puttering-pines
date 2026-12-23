@@ -1,5 +1,5 @@
 // Puttering Pines – start och huvudloop.
-import { cv, ctx, V, resize, PAL, rect, drawScaled, SPR, worldCanvas } from './gfx.js';
+import { cv, ctx, V, resize, PAL, rect, worldCanvas } from './gfx.js';
 import { text } from './font.js';
 import { initInput, begin, end } from './ui.js';
 import { G, drawToast, say1 } from './app.js';

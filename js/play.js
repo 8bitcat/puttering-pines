@@ -1,6 +1,6 @@
 // Spelskärmen: ett hål. Dra bakåt från bollen för att sikta och välja kraft, släpp för att slå. Fysiken i golf.js körs
 // i fasta steg; spökbollen (en väns eller ditt eget bästa) slår sitt slag samtidigt som du slår ditt.
-import { V, PAL, rect, panel, icon, draw, SPR, drawBall, glow, TRAILS, BALLS, mixc, worldCanvas } from './gfx.js';
+import { V, PAL, rect, panel, icon, draw, SPR, drawBall, drawBallD, glow, TRAILS, BALLS, worldCanvas } from './gfx.js';
 import { text, textW, para, LINE } from './font.js';
 import { pointer, onHit, iconButton, button, hit } from './ui.js';
 import { G, say1 } from './app.js';
@@ -331,20 +331,12 @@ function aimInput(c, sx, sy, topH, botH, z, k = 1) {
     hand(c, hx, hy);
   }
 }
-// bollen: vid zoom 2 en egen rund boll på 9×9 px (inte den lilla uppskalad)
-const BALL9 = ['..ooooo..', '.oaaaaao.', 'oaWWaaamo', 'oaWaaaamo', 'oaaaaammo', 'oaaaammbo', 'oammmbbbo', '.obbbbbo.', '..ooooo..'];
+// bollen: ritad i sin egen storlek för varje zoom (ikoner.js)
 let morkt = false;   // gruvan och kärret: Lyktbollarna lyser starkare där
 function ball(c, x, y, skin, alpha = 1, z = 1) {
   const lys = BALLS[skin]?.lys;
   if (lys && alpha > 0.3) { const p = Math.sin(G.t * 3) * 0.12; glow(c, x, y, (morkt ? 20 : 10) * z * (1 + p * 0.5), lys, (morkt ? 2.8 : 1.4) * alpha * (1 + p)); glow(c, x, y, (morkt ? 7 : 5) * z, '#fff8ec', (morkt ? 1.8 : 1) * alpha); }
-  if (z === 1) return drawBall(c, x, y, skin, alpha);
-  const B = BALLS[skin] || BALLS.vit, X = Math.round(x) - 4, Y = Math.round(y) - 4;
-  const col = { o: B.o, a: B.a, b: B.b, m: mixc(B.a, B.b, 0.5), W: PAL.white };
-  c.save(); c.globalAlpha = alpha;
-  if (alpha >= 1) { rect(c, X + 2, Y + 8, 7, 2, PAL.shadow); rect(c, X + 7, Y + 6, 2, 2, PAL.shadow); }
-  BALL9.forEach((r, j) => { for (let i = 0; i < 9; i++) if (col[r[i]]) rect(c, X + i, Y + j, 1, 1, col[r[i]]); });
-  if (B.dots) { rect(c, X + 5, Y + 2, 1, 1, B.dots); rect(c, X + 3, Y + 5, 1, 1, B.dots); rect(c, X + 6, Y + 5, 1, 1, B.dots); }
-  c.restore();
+  drawBallD(c, x + 0.5, y + 0.5, skin, z === 1 ? 5 : 9, alpha);
 }
 function hand(c, x, y) {
   const rows = ['..kk....', '.kcck...', '.kcck...', '.kcckkk.', 'kkcccckk', 'kccccccck', 'kccccccck', '.kcccccck', '..kccccck', '...kkkkk.'];
@@ -393,7 +385,7 @@ function hud(c, topH, botH) {
   const by = V.H - V.bot - 40;
   panel(c, 2, by, V.W - 4, 38, 'moss');
   const clubOk = !P.opts.daily && !pt;
-  iconButton(c, x + 6, by + 8, 'club', () => { if (clubOk) G.show('clubs'); else say1(pt ? L(['Everyone plays with the Old Putter when you play together.', 'Alla spelar med Gamla puttern när ni spelar tillsammans.']) : L(['Everyone plays today\'s hole with the Old Putter.', 'Alla spelar dagens hål med Gamla puttern.'])); }, { size: 24 });
+  iconButton(c, x + 6, by + 8, clubOk ? S.club || 'putter' : 'putter', () => { if (clubOk) G.show('clubs'); else say1(pt ? L(['Everyone plays with the Old Putter when you play together.', 'Alla spelar med Gamla puttern när ni spelar tillsammans.']) : L(['Everyone plays today\'s hole with the Old Putter.', 'Alla spelar dagens hål med Gamla puttern.'])); }, { size: 24 });
   iconButton(c, x + w - 30, by + 8, 'pause', () => G.show('pause'), { size: 24 });
   const mx = x + 36, mw = w - 72;
   if (P.aim) {

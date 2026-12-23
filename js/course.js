@@ -1024,13 +1024,4 @@ export function drawLive(c, C, ox, oy, t, simT, st) {
     }
   }
 }
-export function drawSpectators(c, list, ox, oy, t, cheer) {
-  const a = SPR.mossa(), b = SPR.mossaHopp();
-  for (const [i, s] of list.entries()) {
-    const hop = cheer && Math.floor((t * 6 + i) % 2) === 0;
-    const bob = cheer ? (hop ? -3 : 0) : (Math.floor(t * 1.5 + i) % 4 === 0 ? -1 : 0);
-    rect(c, ox + s.x - 5, oy + s.y + 6, 10, 2, PAL.shadow);
-    draw(c, hop ? b : a, ox + s.x - 8, oy + s.y - 8 + bob, s.flip);
-  }
-}
 export { glow };

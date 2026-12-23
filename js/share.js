@@ -1,6 +1,6 @@
 // Delningsbilden för dagens hål: bara resultatet (slag, par, stjärnor, sviten), inga slag som visar vägen.
 // I appen delas bilden med iOS delningsruta (Filesystem + Share) om de finns, annars texten + App Store-länken via flerspel8.dela.
-import { PAL, rect, fillPat, glow, draw, drawScaled, SPR, panel } from './gfx.js';
+import { PAL, rect, fillPat, glow, iconBig, icon, panel } from './gfx.js';
 import { text } from './font.js';
 import { L } from './i18n.js';
 import { streakNow } from './state.js';
@@ -34,9 +34,9 @@ export function shareCanvas(r) {
   panel(c, 30, 52, W - 60, 104, 'birch');
   text(c, r.daily ? L(['Today\'s hole No. {0}', 'Dagens hål nr {0}'], r.hole?.n ?? '') : parkName(r), W / 2, 60, { align: 'c', color: PAL.wd3 });
   glow(c, W / 2, 86, 22, '#f2d34b', 1.3);
-  drawScaled(c, SPR.flagga(), W / 2 - 16, 70, 2);
+  iconBig(c, 'flagga', W / 2, 86);
   text(c, nameOf(r), W / 2, 106, { align: 'c', scale: 2, color: PAL.gr0, outline: PAL.cr0 });
-  for (let i = 0; i < 3; i++) text(c, i < r.stars ? '★' : '☆', W / 2 - 30 + i * 22, 124, { color: i < r.stars ? PAL.au1 : PAL.cr3, scale: 2, outline: PAL.wd3 });
+  for (let i = 0; i < 3; i++) icon(c, i < r.stars ? 'star' : 'stare', W / 2 - 30 + i * 22, 123);
   text(c, L([r.strokes === 1 ? '{0} stroke · par {1}' : '{0} strokes · par {1}', '{0} slag · par {1}'], r.strokes, r.par), W / 2, 144, { align: 'c', color: PAL.for1 });
   const sn = streakNow();
   if (sn > 1) text(c, L(['{0} days in a row', '{0} dagar i rad'], sn), W / 2, 180, { align: 'c', color: PAL.au0, outline: PAL.for0 });

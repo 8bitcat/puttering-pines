@@ -3,7 +3,7 @@
 // delas: servern ger en sexsiffrig kod som vännerna skriver in (eller öppnar via länken putteringpines.8bitcat.io/b/<kod>).
 // Inga fritexter: hålet heter «Mitt hål» eller «<smeknamn>s hål». Egna hål ger inga kottar, stjärnor eller rekord.
 //   S.egen = { karta: [26 rader], provad: <karta som sänkts>, slag, kod }
-import { PAL, V, rect, drawBall } from './gfx.js';
+import { PAL, V, rect, drawBall, mixc, panel } from './gfx.js';
 import { text, para } from './font.js';
 import { button, modal, hit, pointer } from './ui.js';
 import { shareMsg } from './share.js';
@@ -77,16 +77,19 @@ async function dela() {
 
 // ---------- rutnätets rutor ----------
 function ruta(c, ch, x, y, s) {
-  const gras = () => { rect(c, x, y, s, s, (Math.floor(x / s) + Math.floor(y / s)) % 2 ? PAL.gr2 : '#62a24a'); };
-  if (ch === '#') { rect(c, x, y, s, s, PAL.for2); rect(c, x + s / 2 - 1, y + 2, 2, s - 5, PAL.for4); rect(c, x + 2, y + s - 5, s - 4, 2, PAL.for3); rect(c, x + 3, y + s / 2 - 1, s - 6, 2, PAL.for4); return; }
-  if (ch === 'w') { rect(c, x, y, s, s, PAL.wa2); rect(c, x + 2, y + 3, s - 6, 1, PAL.wa1); rect(c, x + 4, y + s - 4, s - 7, 1, PAL.wa1); return; }
-  if (ch === 's') { rect(c, x, y, s, s, PAL.sa1); rect(c, x + 3, y + 3, 1, 1, PAL.sa3); rect(c, x + s - 4, y + s / 2, 1, 1, PAL.sa3); rect(c, x + s / 2, y + s - 3, 1, 1, PAL.sa2); return; }
-  if (ch === 'L') { rect(c, x, y, s, s, PAL.wd2); rect(c, x, y, s, 2, PAL.wd0); rect(c, x, y + 2, s, 2, PAL.wd1); rect(c, x, y + s - 2, s, 2, PAL.wd3); return; }
-  gras();
-  if (ch === 'm') { rect(c, x + s / 2 - 1, y + s / 2, 2, s / 2 - 2, PAL.cr1); rect(c, x + 2, y + 3, s - 4, s / 2 - 2, PAL.rd1); rect(c, x + 3, y + 2, s - 6, 1, PAL.rd1); rect(c, x + 4, y + 4, 2, 1, PAL.cr0); }
-  else if (ch === 'o') { rect(c, x + 2, y + 3, s - 4, s - 5, PAL.st2); rect(c, x + 3, y + 2, s - 6, 1, PAL.st1); rect(c, x + 3, y + 3, s - 7, 2, PAL.st0); }
-  else if (ch === 'S') { rect(c, x + 1, y + 2, s - 2, s - 4, PAL.cr1); rect(c, x + 1, y + s - 3, s - 2, 1, PAL.cr3); drawBall(c, x + s / 2, y + s / 2, 'vit', 1, 1); }
-  else if (ch === 'O') { rect(c, x + s / 2 - 3, y + s / 2 - 1, 6, 4, PAL.ink); rect(c, x + s / 2 - 2, y + s / 2 - 2, 4, 1, PAL.ink); rect(c, x + s / 2 + 1, y, 1, s / 2, PAL.cr0); rect(c, x + s / 2 + 2, y, 3, 2, PAL.rd1); }
+  const m = s >> 1, rad = Math.floor(y / s) & 1;
+  if (ch === 'w') { rect(c, x, y, s, s, PAL.wa2); rect(c, x + 1, y + 3, m, 1, PAL.wa1); rect(c, x + m, y + s - 4, m, 1, PAL.wa1); rect(c, x + 2, y + s - 2, 3, 1, PAL.wa3); return; }
+  if (ch === 's') { rect(c, x, y, s, s, PAL.sa1); rect(c, x + 2, y + 3, 4, 1, PAL.sa2); rect(c, x + m, y + m + 1, 4, 1, PAL.sa2); rect(c, x + 3, y + s - 2, 2, 1, PAL.sa0); return; }
+  if (ch === 'L') { rect(c, x, y, s, s, PAL.wd1); rect(c, x, y, s, 2, PAL.wd0); rect(c, x, y + s - 3, s, 3, PAL.wd2); rect(c, x, y + s - 1, s, 1, PAL.wd3); rect(c, x + 2, y + m, m, 1, PAL.wd2); return; }
+  rect(c, x, y, s, s, ch === '#' ? PAL.for2 : rad ? PAL.gr2 : '#66a64c');
+  if (ch === '#') {   // gran sedd ovanifrån
+    rect(c, x + m, y + 1, 1, 2, PAL.gr1); rect(c, x + m - 1, y + 3, 3, 2, PAL.gr0); rect(c, x + m - 3, y + 5, 7, 2, PAL.for4); rect(c, x + m - 3, y + 5, 3, 1, PAL.gr0); rect(c, x + m - 4, y + 7, 9, 2, PAL.for3); rect(c, x + m - 4, y + 7, 4, 1, PAL.for4); rect(c, x + m, y + 9, 1, 2, PAL.wd3); return;
+  }
+  if (ch === '.') { if ((Math.floor(x / s) * 5 + Math.floor(y / s) * 3) % 7 === 0) { rect(c, x + 3, y + m, 1, 2, PAL.gr3); rect(c, x + 5, y + m, 1, 2, PAL.gr3); } return; }
+  if (ch === 'm') { rect(c, x + 3, y + s - 2, s - 5, 1, 'rgba(20,40,20,0.4)'); rect(c, x + m - 1, y + m, 3, m - 2, PAL.cr1); rect(c, x + m + 1, y + m, 1, m - 2, PAL.cr3); rect(c, x + 3, y + 1, s - 6, 1, PAL.rd0); rect(c, x + 2, y + 2, s - 4, m - 3, PAL.rd1); rect(c, x + 1, y + 3, s - 2, m - 3, PAL.rd1); rect(c, x + 2, y + m, s - 4, 1, PAL.rd2); rect(c, x + 3, y + 3, 2, 1, PAL.cr0); rect(c, x + s - 5, y + 2, 2, 1, PAL.cr0); }
+  else if (ch === 'o') { rect(c, x + 2, y + s - 2, s - 3, 1, 'rgba(20,40,20,0.4)'); rect(c, x + 3, y + 2, s - 6, 1, PAL.st0); rect(c, x + 2, y + 3, s - 4, s - 6, PAL.st1); rect(c, x + 2, y + 3, 4, 2, PAL.st0); rect(c, x + s - 5, y + 5, 3, s - 8, PAL.st2); rect(c, x + 3, y + s - 3, s - 6, 1, PAL.st3); }
+  else if (ch === 'S') { rect(c, x + 1, y + 1, s - 2, s - 2, PAL.gr3); rect(c, x + 1, y + 1, 1, 1, PAL.rd1); rect(c, x + s - 2, y + 1, 1, 1, PAL.rd1); drawBall(c, x + m, y + m, 'vit', 1, 1); }
+  else if (ch === 'O') { rect(c, x + m - 3, y + m, 7, 4, PAL.ink); rect(c, x + m - 2, y + m - 1, 5, 6, PAL.ink); rect(c, x + m, y - 1, 1, m + 2, PAL.cr0); rect(c, x + m + 1, y - 1, 4, 3, PAL.rd1); rect(c, x + m + 1, y - 1, 4, 1, PAL.rd0); }
 }
 
 // ---------- rutorna ----------
@@ -94,8 +97,9 @@ let verktyg = 'L';
 const kodIn = { kod: '' };
 export function registerEgen(M) {
   M.egen = (c) => {
-    const r = modal(c, Math.min(V.cw - 6, 252), Math.min(V.H - V.top - V.bot - 24, 390), L(['Build a hole', 'Bygg ett hål']), G.close);
-    const k = karta(), s = Math.max(8, Math.min(13, Math.floor(r.w / GW), Math.floor((r.h - 74) / GH)));
+    const maxH = Math.min(V.H - V.top - V.bot - 24, 390), iw = Math.min(V.cw - 8, 252) - 12, k = karta();
+    const s = Math.max(8, Math.min(13, Math.floor(iw / GW), Math.floor((maxH - 18 - 82) / GH)));
+    const r = modal(c, 252, s * GH + Math.floor((iw - 2) / VERKTYG.length) + 78, L(['Build a hole', 'Bygg ett hål']), G.close);
     const gx = Math.round(r.x + (r.w - s * GW) / 2), gy = r.y;
     for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) ruta(c, k[Y0 + y][X0 + x], gx + x * s, gy + y * s, s);
     rect(c, gx - 1, gy - 1, s * GW + 2, 1, PAL.wd3); rect(c, gx - 1, gy + s * GH, s * GW + 2, 1, PAL.wd3); rect(c, gx - 1, gy, 1, s * GH, PAL.wd3); rect(c, gx + s * GW, gy, 1, s * GH, PAL.wd3);
@@ -113,8 +117,9 @@ export function registerEgen(M) {
     const vw = Math.floor((r.w - 2) / VERKTYG.length);
     VERKTYG.forEach(([ch, nm], i) => {
       const bx = r.x + 1 + i * vw, on = verktyg === ch;
-      rect(c, bx, y, vw - 2, vw - 2 + 8, on ? PAL.au1 : 'rgba(61,29,14,0.12)');
-      ruta(c, ch, bx + Math.floor((vw - 2 - 12) / 2), y + 2, 12);
+      panel(c, bx, y, vw - 2, vw - 2 + 4, on ? 'plank' : 'birch');
+      ruta(c, ch, bx + Math.floor((vw - 2 - 13) / 2), y + Math.floor((vw + 2 - 13) / 2), 13);
+      if (on) rect(c, bx + 3, y + vw + 1, vw - 8, 1, PAL.br1);
       hit(bx, y, vw - 2, vw + 6, () => { verktyg = ch; play('klick', 0.4); });
       (G.anchor ||= {})['verktyg_' + ch] = { x: bx, y, w: vw - 2, h: vw + 6 };
     });
