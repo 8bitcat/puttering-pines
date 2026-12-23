@@ -77,7 +77,7 @@ function atlas(color, scale = 1) {
   const c = a.getContext('2d'); c.fillStyle = color;
   for (const g of Object.values(glyphs)) {
     let m = Array.from({ length: ROWS }, (_, y) => Array.from({ length: g.w }, (_, x) => (g.rows[y]?.[x] === '#' ? 1 : 0))), k = 1;
-    while (k * 2 <= scale && g !== glyphs['+']) { m = dubbla(m); k *= 2; }
+    while (scale % (k * 2) === 0 && g !== glyphs['+']) { m = dubbla(m); k *= 2; }
     const s = scale / k;
     m.forEach((r, y) => r.forEach((v, x) => { if (v) c.fillRect(g.x * scale + x * s, y * s, s, s); }));
   }

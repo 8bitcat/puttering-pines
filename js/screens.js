@@ -378,9 +378,10 @@ M.result = (c, d) => {
   const goal = nextGoal(), ga = goal.kind === 'repair' ? goal.area : goal.kind === 'finish' ? goal.next : null, gc = ga ? AREAS[ga].cost : 0;
   const canFix = goal.kind === 'repair' && S.cones >= gc;
   const goalTxt = d.cones && ga ? (canFix ? L(['You can repair {0} now!', 'Du kan laga {0} nu!'], L(AREAS[ga].name)) : L(['Pinecones repair the park: {0}/{1} for {2}', 'Kottarna lagar parken: {0}/{1} till {2}'], Math.min(S.cones, gc), gc, L(AREAS[ga].name))) : '';
+  const goalRader = goalTxt ? wrap(goalTxt, Math.min(222, V.cw - 8) - 16) : [];
   const passTip = d.cones && !season() && S.days.length >= 2;
   const parkShare = !d.daily && !d.picked && d.strokes < d.par;   // hole in one eller birdie på parkens hål
-  const r = modal(c, 222, (d.daily ? 210 : 176) + (d.cones ? 0 : -22) + (goalTxt ? 12 : 0) + (parkShare ? 30 : 0) + noteLines * LINE + (d.ghost?.strokes != null ? 13 : 0) + (d.chal ? 42 : 0), null, null);
+  const r = modal(c, 222, (d.daily ? 210 : 176) + (d.cones ? 0 : -22) + goalRader.length * 12 + (parkShare ? 30 : 0) + noteLines * LINE + (d.ghost?.strokes != null ? 13 : 0) + (d.chal ? 42 : 0), null, null);
   const cx = r.x + r.w / 2, age = G.t - (d.t0 || 0);
   for (let i = 0; i < 12; i++) { const a = G.t * 1.2 + i * 0.52, rr = 40 + Math.sin(G.t * 3 + i) * 4; rect(c, cx + Math.cos(a) * rr, r.y + 18 + Math.sin(a) * rr * 0.4, 2, 2, [PAL.au1, PAL.gr3, PAL.wd0][i % 3]); }
   text(c, L(d.title), cx, r.y + 2, { align: 'c', scale: 2, color: d.strokes <= d.par ? PAL.au2 : PAL.wd2, outline: PAL.cr0 });
@@ -401,7 +402,7 @@ M.result = (c, d) => {
       hit(px - 2, y - 4, tw - (px - x0) + 4, 22, () => { G.modal = 'shop'; G.mdata = { from: 'resultat', mark: 'sasong' }; G.st8('kop_tips_sasong'); });
     }
     y += 20;
-    if (goalTxt) { text(c, goalTxt, cx, y, { align: 'c', color: canFix ? PAL.gr0 : PAL.wd3 }); y += 12; }
+    for (const rad of goalRader) { text(c, rad, cx, y, { align: 'c', color: canFix ? PAL.gr0 : PAL.wd3 }); y += 12; }
   }
   if (d.note) { y += para(c, d.note, r.x + 4, y, r.w - 8, { color: PAL.gr0, align: 'c' }) * LINE + 2; }
   if (d.ghost?.strokes != null) { text(c, d.strokes < d.ghost.strokes ? L(['You beat {0} ({1})!', 'Du slog {0} ({1})!'], d.ghost.name, d.ghost.strokes) : d.strokes === d.ghost.strokes ? L(['Tied with {0}', 'Lika med {0}'], d.ghost.name) : L(['{0} did it in {1}', '{0} klarade det på {1}'], d.ghost.name, d.ghost.strokes), cx, y, { align: 'c', color: PAL.wd3 }); y += 13; }
