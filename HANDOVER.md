@@ -4,16 +4,14 @@
 - **Hela spelet är omritat** enligt `D:\GamesProjects\OMRITNING.md` (Opus 5.6) och ute som **självuppdatering 1.0.10**
   (1.0.9 hade en textrad som stack ut över resultatrutan på engelska). Tornsidan med före och efter:
   https://kingensdator.taildec823.ts.net/rapport/puttering-pines-omritning/
-- **1.3 (bygge 5)** är den version som ligger i App Store. **1.4 (bygge 6)** med ny ikon, startbild och nya App Store-bilder
-  står i byggkön som bygg:422 (job-000512). Apples timkvot var slut 23 dec 11:30–11:40.
+- **1.4 (bygge 6) är inskickad 2026-12-23 14:17** (inskick 0701cc0e, AFTER_APPROVAL) med ny ikon, startbild och 42 nya
+  App Store-bilder. Bilderna byts alltså när 1.4 godkänns; jämför inte siffrorna före och efter rakt av.
+  Bygget är IN_BETA_TESTING och Carl står som INSTALLED. 1.3 (bygge 5) ligger i App Store tills dess.
 - Alla sex delar (54 hål) finns i spelet, och App Store-texterna i app/appstore*.md säger det från och med 1.4.
 
-## Nästa steg för 1.4
-1. `node tools/kvot.mjs` visar `user-hour-rem`. Vänta om det är under 1 500.
-2. `node app/tools/asc-app.mjs nyversion --version 1.4`, sedan `version`, `granskning`, `bilder --om`, `bygge`, `skicka`
-   (AFTER_APPROVAL, utan att fråga), ett i taget.
-3. `node app/tools/asc-testflight.mjs --bundle io.eightbitcat.putteringpines`.
-4. framsteg.mjs `--id omritning --klar puttering-pines` och KLAR till «Mapp för implementerade rapporter».
+## Nästa steg
+- Godkänd: inget mer att göra. Avslag: läs svaret, rätta och skicka in igen (AFTER_APPROVAL).
+- `node tools/kvot.mjs` visar Apples timkvot före en stor uppladdning (minst 1 500 kvar).
 
 ## Bra att veta
 - Pushen i slapp.mjs faller på fel gh-konto: kör `bash tools/push.sh origin master v<version>` efteråt.
