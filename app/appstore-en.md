@@ -24,11 +24,11 @@ Pine Putt is a cozy pixel mini golf game set in an old forest park. You are the 
 DRAG, AIM, PUTT
 Put your finger on the course, drag back and let go. The ball rolls on real physics: it bounces off logs and stones, slows down in sand, follows the slopes and sinks with a satisfying plop. Every hole fits on one screen and takes about a minute.
 
-27 HAND-MADE HOLES
-Moss Meadow, Brook Bridge and the Old Mine: wooden rails, babbling brooks, hollow logs, bouncy toadstools, creaking turnstiles and sliding mine carts. One under par gives three stars.
+54 HAND-MADE HOLES
+Six parts of the park with nine holes each: Moss Meadow, Brook Bridge, the Old Mine, the Ruins, the Misty Marsh and Pine Peak. Wooden rails, babbling brooks, bouncy toadstools, sliding mine carts, stone portals, reeds, fog and wind. One under par gives three stars.
 
 REPAIR THE PARK
-Stars give pinecones, and pinecones repair the broken bridge and the caved-in mine. Every repaired part opens nine new holes and a gift from the moss folk. The Ruins, the Misty Marsh and Pine Peak are coming in updates.
+Stars give pinecones, and pinecones repair the broken bridge, the caved-in mine and the rest of the park. Every repaired part opens nine new holes and a gift from the moss folk.
 
 TODAY'S HOLE
 A new hole every day, the same for everyone, and everyone plays it with the Old Putter, so only skill counts. Keep your streak, share your result without spoilers, and race the ghost balls of your friends with a simple ranger code. No account needed.
@@ -46,13 +46,11 @@ Made by 8bitcat.
 
 **What's New**
 ```
-Six parts of the park, 54 holes and new ways to play!
-• The Ruins, Misty Marsh and Pine Peak: 27 new holes with portals, reeds, fog and wind.
-• Play together: 2–4 players take turns on one phone.
-• Build your own hole and share it with friends as a code.
-• Friends' ghost balls on every park hole, and a note when someone beats your record.
-• The moss folk's village: build 11 things around the cabin with pinecones.
-• New: Lantern Balls that glow in the dark mine.
+The whole park has been redrawn!
+• New pixel art everywhere: the forest, the courses, the cabin by the lake, the map and all the balls.
+• Every club has its own look, and the moss folk have never been greener.
+• New app icon.
+• The shop, the gift and the other windows are clearer and easier to read.
 ```
 
 **Keywords**

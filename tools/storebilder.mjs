@@ -121,7 +121,7 @@ for (const lang of SPRAK) for (const enh of ENHETER) {
   // 4. hålet sänkt: resultatet med stjärnorna
   for (const [a, p] of dsol.shots.slice(1)) { await pg.waitForFunction(() => !window.__pp._play()?.ball.moving, null, { timeout: 30000 }); await ev(([a2, p2]) => window.__pp._shoot(a2, p2), [a, p]); }
   await pg.waitForFunction(() => window.__pp.G.modal === 'result', null, { timeout: 15000 });
-  await bild(1500);
+  await bild(3600);
   // 5. parkkartan
   await ev(() => { const q = window.__pp; q.G.modal = null; q.G.queue.length = 0; q.G.leave(); q.G.go('map'); });
   await bild();
