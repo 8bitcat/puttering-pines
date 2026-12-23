@@ -1,24 +1,25 @@
-# Pine Putt (Puttering Pines): överlämning 2026-12-21 kväll
+# Pine Putt (Puttering Pines): överlämning 2026-12-23
 
 ## Läget nu
-- **1.3 (bygge 5) är ute** (READY_FOR_SALE 2026-12-21 kväll). 1.0, 1.1 och 1.2 är också ute.
-- **Köpet Lyktbollarna** (`io.eightbitcat.putteringpines.lykta`, $1.99) är APPROVED och syns i spelets butik
-  (shop.js visar det när App Store känner till köpet). Ingen självuppdatering behövs.
-- **Självuppdatering 1.0.8** är ute med alla rapportens delar (Ruinen, Dimkärret, Grantoppen, Spela tillsammans,
-  Bygg ett eget hål med «Anmäl hålet», Mossfolkets by, kompisarnas spökbollar).
-- **Apprapporten:** 34/34 klara (p6 bockad med framsteg.mjs 2026-12-21).
-- **Servern** putteringpines.8bitcat.io är driftsatt med allt. `cd server && node test.mjs` → SERVERTEST GODKÄNT.
-- Inget pågår: ingen vakt, ingen loop, inget bakgrundsskal, inget i byggkön eller på grafikkortet.
+- **Hela spelet är omritat** enligt `D:\GamesProjects\OMRITNING.md` (Opus 5.6) och ute som **självuppdatering 1.0.10**
+  (1.0.9 hade en textrad som stack ut över resultatrutan på engelska). Tornsidan med före och efter:
+  https://kingensdator.taildec823.ts.net/rapport/puttering-pines-omritning/
+- **1.3 (bygge 5)** är den version som ligger i App Store. **1.4 (bygge 6)** med ny ikon, startbild och nya App Store-bilder
+  står i byggkön som bygg:422 (job-000512). Apples timkvot var slut 23 dec 11:30–11:40.
+- Alla sex delar (54 hål) finns i spelet, och App Store-texterna i app/appstore*.md säger det från och med 1.4.
 
-## Väntar på
-- Inget. Ingen version ligger hos Apple och ingen ny version är förberedd.
+## Nästa steg för 1.4
+1. `node tools/kvot.mjs` visar `user-hour-rem`. Vänta om det är under 1 500.
+2. `node app/tools/asc-app.mjs nyversion --version 1.4`, sedan `version`, `granskning`, `bilder --om`, `bygge`, `skicka`
+   (AFTER_APPROVAL, utan att fråga), ett i taget.
+3. `node app/tools/asc-testflight.mjs --bundle io.eightbitcat.putteringpines`.
+4. framsteg.mjs `--id omritning --klar puttering-pines` och KLAR till «Mapp för implementerade rapporter».
 
-## Nästa steg (när det finns nytt innehåll)
-- JS-ändringar: självuppdatering `node tools/slapp.mjs 1.0.9 "…"` (faller pushen på gh-kontot: `bash tools/push.sh origin master v1.0.9`).
-- Ändringar i app/ eller nytt köp: version 1.4 med `node app/tools/asc-app.mjs nyversion --version 1.4`, bygge
-  `wsl.exe -d Ubuntu -- bash /mnt/d/GamesProjects/puttering-pines/ios-linux/bygg.sh pines 1.4`, sedan
-  `asc-app.mjs version`, `bygge`, `skicka` (AFTER_APPROVAL, utan att fråga). Kör `asc-testflight.mjs` efter bygget.
-- Väcks sessionen av ett avslag på något: läs svaret, rätta och skicka in igen enligt ovan.
+## Bra att veta
+- Pushen i slapp.mjs faller på fel gh-konto: kör `bash tools/push.sh origin master v<version>` efteråt.
+- Händelsebilderna i app/store/event/vinterparken visar den gamla grafiken. Händelsen byts inte i 1.4.
+- Spelet är inte kopplat till balansagenten. Omritningen rör inte fysiken eller siffrorna.
+- Ett PPO-test hindrar inte en ny version. Siffrorna före och efter bildbytet i 1.4 går inte att jämföra rakt av.
 
 ## Bevis
 - BESLUT.md: en rad per del med commit, prov, bygge och inskicks-id (senaste: 2026-12-21 17:45).
