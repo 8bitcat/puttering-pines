@@ -20,8 +20,8 @@
 - Ett PPO-test hindrar inte en ny version. Siffrorna före och efter bildbytet i 1.4 går inte att jämföra rakt av.
 
 ## Bevis
-- BESLUT.md: en rad per del med commit, prov, bygge och inskicks-id (senaste: 2026-12-21 17:45).
-- Läget: `node app/tools/asc-app.mjs koll` (1.3 READY_FOR_SALE), `node app/tools/asc-iap.mjs lista` (lykta APPROVED).
+- BESLUT.md: en rad per del med commit, prov, bygge och inskicks-id (senaste: 2026-12-23 14:17).
+- Läget: `node app/tools/asc-app.mjs inskick` (1.4 WAITING_FOR_REVIEW 23 dec), `node app/tools/asc-iap.mjs lista` (lykta APPROVED).
 - Prov: `node tools/bot.mjs` (54 hål), tools/prov-*.mjs, `node tools/shot.mjs en`, `node tools/offline.mjs hang`,
   `cd server && node test.mjs`.
 
